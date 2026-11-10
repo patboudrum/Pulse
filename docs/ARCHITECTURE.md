@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 8.1** (library database schema and migrations).
+> Living document, updated at the end of each phase. Current state: **phase 8.2** (library folder scanner).
 
 ## 1. Stack
 
@@ -34,7 +34,7 @@ src/metadata/    tag + audio-property reader (TagLib), Qt-free              [exi
 src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exists: PlayQueue]
 src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
                  (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
-src/library/     SQLite database: schema, migrations, connection (Qt Core + Sql); later scanner, queries, covers, lyrics  [exists: LibrarySchema, LibraryDatabase; step 8, 9]
+src/library/     SQLite database: schema, migrations, connection, folder scanner (Qt Core + Sql; tags via pulse_metadata); later queries, covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner; step 8, 9]
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
@@ -196,6 +196,22 @@ LibraryDatabase open(path):  driver? → mkdir → open → read user_version (h
 - `tracks` is denormalised on purpose (artist / album are text columns, `COLLATE NOCASE`; unknown = `''` / `0`, never-played = `NULL`); the Artist → Album tree is a `GROUP BY` served by an index.
   `play_history` holds each play; `tracks.play_count` / `last_played_at` are the totals the "most played" / "recent" views sort by.
 - A database from a newer PULSE is refused untouched (`DatabaseError::NewerSchema`); a failed step is rolled back (`MigrationFailed`).
+
+### Library scanner (phase 8.2, ADR-0036)
+
+```
+UI thread                                 scanner thread (low priority, own LibraryDatabase connection)
+LibraryScanner ── addFolder/removeFolder ─▶ Worker::run(job, epoch)
+  (QObject, public API, signals)            ├─ addWatchedFolder()  overlap rules, one BEGIN IMMEDIATE transaction
+  cancel() = ++epoch (atomic)               └─ scanFolder(db, id, root, cancelled, progress)
+  ◀── started · progress · folderScanned · folderAdded · folderRemoved · libraryChanged · finished · unavailable
+scanFolder: load known rows of the folder → walk the tree (files, then sub-folders; each real folder once) →
+            size+mtime equal: skip · else readMetadata + upsert (ON CONFLICT(path)), 200 rows per transaction →
+            rows not seen: missing=1 (only if the scan ran to the end) · folders.last_scan_at
+```
+
+- `FolderScan` (synchronous, no threads) and `LibraryFolders` are plain functions on a `QSqlDatabase`, tested without a thread; `LibraryScanner` only adds the thread, the queue and the signals.
+- Requests run in order; `cancel()` stops the running scan and voids the queued ones (not a `removeFolder`, not requests made afterwards). The destructor cancels, waits and closes the connection in the worker thread.
 
 ### Internationalisation (phase 1.3)
 

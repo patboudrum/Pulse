@@ -39,7 +39,7 @@ Légende : ✅ fait · 🔄 en cours · ⏳ à faire
 - ✅ 7.1 Format + schéma + chargeur (validée) · ✅ 7.2 Sélecteur + hot-swap (validée) · ✅ 7.3 4 skins + `SKINS.md` (validée) · ✅ 7.4 Layout JSON du lecteur (validée)
 
 ## Étape 8 — Bibliothèque
-- 🔄 8.1 Schéma de base de données + migrations (code + tests terminés, en attente de validation) · ⏳ 8.2 Scanner · ⏳ 8.3 Module Bibliothèque · ⏳ 8.4 Recherche + vues intelligentes · ⏳ 8.5 Surveillance, doublons, 50 000 pistes
+- ✅ 8.1 Schéma de base de données + migrations (validée) · 🔄 8.2 Scanner (code + tests terminés, en attente de validation) · ⏳ 8.3 Module Bibliothèque · ⏳ 8.4 Recherche + vues intelligentes · ⏳ 8.5 Surveillance, doublons, 50 000 pistes
 
 ## Étape 9 — Pochettes et paroles
 - ⏳ 9.1 → 9.4
@@ -397,7 +397,15 @@ Légende : ✅ fait · 🔄 en cours · ⏳ à faire
   la charge à 50 000 pistes (8.5) ; la version SQLite embarquée par Qt sur Windows (FTS5 requis en 8.4 : à vérifier alors).
 - Phase 8.1 : **consigne pour 8.2** — un tag inconnu se lie par `""` (jamais une `QString` nulle : elle devient `NULL` et les colonnes `NOT NULL` refusent la ligne) et `0` pour les nombres.
 
+- Phase 8.2 : **scanner de dossiers incrémental** dans `pulse_library` (`FolderScan`, `LibraryFolders`, `LibraryScanner`), tags lus par `pulse_metadata`, écrits dans `tracks`. Thread de fond à basse priorité avec sa propre connexion (WAL).
+  Un fichier dont taille + date de modification n'ont pas changé n'est **pas relu** ; un fichier changé est relu et sa ligne mise à jour (id, `added_at`, compteur et historique conservés) ; un fichier disparu est marqué `missing` (pas supprimé), le marquage
+  est levé s'il revient ; rien n'est marqué si le scan est annulé ou si le dossier racine est illisible. Dossiers qui se chevauchent : un sous-dossier d'un dossier déjà suivi est refusé (`Covered`), un dossier parent absorbe les enfants (pistes et historique conservés). Décisions : ADR-0036.
+- Phase 8.2 : vérifié par `test_libraryscan` (20 cas ; 10 exécutions de suite sans échec ; propre sous ASan + UBSan, sans fuite) et la suite complète (44 tests). 5 000 fichiers WAV : 1er scan 74 ms, 2e scan (rien de changé) 20 ms (disque en mémoire, fichiers minuscules : ordre de grandeur, pas une mesure réaliste ; la charge à 50 000 pistes = 8.5).
+  **ThreadSanitizer** : 11 alertes, toutes aux points de passage entre threads (charge utile d'un événement en file, destruction après `QThread::wait`), invisibles pour TSan car le Qt du système n'est pas instrumenté ; **pas de TSan propre**, jugées faux positifs sur la base de ces piles.
+- Phase 8.2 : **pas encore branché dans l'appli** (`main.cpp` inchangé, aucune UI) : le premier consommateur est le module Bibliothèque (8.3), qui crée le `LibraryScanner`, ajoute/retire les dossiers et recharge ses vues sur `libraryChanged()`. Non vérifié : Windows (liens symboliques, chemins insensibles à la casse, `qsqlite`), disque lent / réseau.
+- Phase 8.2 : limites connues : un fichier au format reconnu par l'extension mais illisible (`unreadable`) n'entre pas dans la bibliothèque (et est relu à chaque scan) ; la surveillance en continu, la purge des fichiers `missing` et les doublons sont en 8.5 ; pas de lecture des pochettes (9.1).
+
 ## Prochaine action
-Valider la phase 8.1 : `cmake --build build/debug && ctest --preset debug` (43 tests ; nouveau : `test_librarydatabase`, 23 cas). Il n'y a **rien à voir dans l'appli** (aucune UI ni câblage avant 8.2/8.3).
-À la main, si souhaité : lire le schéma dans `src/library/LibrarySchema.cpp` et ADR-0035 ; `sqlite3 <fichier>` n'existe qu'après l'ouverture par du code (les tests utilisent des dossiers temporaires).
-Ensuite : **8.2** (scanner de dossiers en arrière-plan, incrémental, lecture des tags via `pulse_metadata`, écriture dans `tracks`).
+Valider la phase 8.2 : `cmake --build build/debug && ctest --preset debug` (44 tests ; nouveau : `test_libraryscan`, 20 cas). Il n'y a **rien à voir dans l'appli** (le scanner n'est pas branché avant 8.3).
+À la main, si souhaité : lire `src/library/FolderScan.h` (contrat du scan) et ADR-0036.
+Ensuite : **8.3** (module Bibliothèque : arbre, Artiste/Album, tableau de pistes, lecture / ajout à la playlist ; câblage du `LibraryScanner` dans `main`).

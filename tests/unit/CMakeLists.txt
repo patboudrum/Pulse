@@ -46,4 +46,5 @@ pulse_add_test(test_playlistmodel test_playlistmodel.cpp LIBS pulse::ui pulse::a
 pulse_add_test(test_mediafiles test_mediafiles.cpp LIBS pulse::playlist)
 pulse_add_test(test_playlistfile test_playlistfile.cpp LIBS pulse::playlist)
 pulse_add_test(test_librarydatabase test_librarydatabase.cpp LIBS pulse::library)
+pulse_add_test(test_libraryscan test_libraryscan.cpp LIBS pulse::library)
 pulse_add_test(test_playlistpersistence test_playlistpersistence.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)

@@ -1,11 +1,18 @@
 # pulse_library: the media-library database (SQLite through Qt Sql): schema, migrations and the connection
 # wrapper. Qt Core + Sql only (no GUI, no QML), independent of the audio engine and of the UI, so it is
-# unit-tested on its own; the scanner (8.2), the queries (8.3, 8.4) and the watcher (8.5) build on it.
+# unit-tested on its own. Phase 8.2 adds the folder scan and its background thread; the queries (8.3, 8.4)
+# and the watcher (8.5) build on it.
 # Needs Qt's SQLite driver at run time (plugin "qsqlite": shipped in Fedora's `qt6-qtbase`; Windows:
 # `windeployqt`; RPM/Flatpak/installer dependency to note in phase 11.3).
 add_library(pulse_library STATIC
+    FolderScan.cpp
+    FolderScan.h
     LibraryDatabase.cpp
     LibraryDatabase.h
+    LibraryFolders.cpp
+    LibraryFolders.h
+    LibraryScanner.cpp
+    LibraryScanner.h
     LibrarySchema.cpp
     LibrarySchema.h
 )
@@ -14,6 +21,8 @@ add_library(pulse::library ALIAS pulse_library)
 target_include_directories(pulse_library PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_features(pulse_library PUBLIC cxx_std_20)
 target_link_libraries(pulse_library PUBLIC Qt6::Core Qt6::Sql)
+# Tags (TagLib) and the list of audio extensions: both Qt-free / Core-only, independent of the engine.
+target_link_libraries(pulse_library PRIVATE pulse::metadata pulse::playlist)
 pulse_enable_warnings(pulse_library)
 
-set_target_properties(pulse_library PROPERTIES AUTOMOC OFF)
+# AUTOMOC (on by default): the scanner's worker is a QObject.
