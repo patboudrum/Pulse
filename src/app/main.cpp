@@ -1,0 +1,186 @@
+#include "audio/AudioEngine.h"
+#include "core/AppInfo.h"
+#include "playlist/MediaFiles.h"
+#include "settings/EqualizerPresets.h"
+#include "settings/Settings.h"
+#include "skins/SkinLoader.h"
+#include "ui/EqualizerController.h"
+#include "ui/Fonts.h"
+#include "ui/IconProvider.h"
+#include "ui/LanguageManager.h"
+#include "ui/PlayerController.h"
+#include "ui/PlaylistModel.h"
+#include "ui/PlaylistPersistence.h"
+#include "ui/SkinManager.h"
+#include "ui/SpectrumProvider.h"
+#include "ui/Theme.h"
+#include "ui/WindowGroup.h"
+#include "ui/WindowMemory.h"
+
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QList>
+#include <QQmlApplicationEngine>
+#include <QString>
+#include <QUrl>
+#include <QtGlobal>
+
+#include <algorithm>
+#include <memory>
+
+int main(int argc, char* argv[]) {
+#ifdef Q_OS_LINUX
+    // A pure Qt Quick application gets Qt's basic QML file dialog from the KDE platform theme (no
+    // Ctrl / Shift multi-selection). The portal theme opens the desktop's own file chooser instead
+    // (KDE, GNOME…) and falls back to the QML one if no portal runs. It only affects dialogs and
+    // system settings: the window itself is drawn by our own theme. Must precede QGuiApplication;
+    // the user's own QT_QPA_PLATFORMTHEME still wins.
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME")) {
+        qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
+    }
+#endif
+    QGuiApplication app(argc, argv);
+
+    const auto name = QString::fromUtf8(pulse::core::appName().data(),
+                                        static_cast<qsizetype>(pulse::core::appName().size()));
+    const auto version = QString::fromUtf8(
+        pulse::core::appVersion().data(), static_cast<qsizetype>(pulse::core::appVersion().size()));
+    QGuiApplication::setApplicationName(name);
+    QGuiApplication::setApplicationVersion(version);
+    // Inter and JetBrains Mono, named by the theme tokens, ship with the application.
+    pulse::ui::registerBundledFonts();
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("PULSE media player"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument(QStringLiteral("files"),
+                                 QStringLiteral("Audio files or folders to play."),
+                                 QStringLiteral("[files...]"));
+    parser.process(app);
+
+    // User preferences (QML singleton `Settings`). Created first: everything below restores from
+    // it.
+    pulse::settings::Settings settings(pulse::settings::Settings::defaultFilePath());
+
+    // Created before the engine so that the UI language is applied before any QML is evaluated.
+    pulse::ui::LanguageManager languageManager(pulse::ui::LanguageManager::defaultResourceDir());
+    languageManager.setLanguage(settings.language());
+    // The language selector drives the manager; the choice is persisted from here.
+    QObject::connect(
+        &languageManager, &pulse::ui::LanguageManager::languageChanged, &settings,
+        [&settings, &languageManager] { settings.setLanguage(languageManager.language()); });
+
+    // The look (QML singleton `Theme`) and the skin selector that drives it (`SkinManager`). The
+    // skin named by the preferences is applied now, before any QML is evaluated; if it is gone or
+    // broken the built-in one is used and the preference is left alone (the selector says so).
+    // Only a choice made in the selector is remembered.
+    pulse::ui::Theme theme(nullptr);
+    pulse::ui::SkinManager skinManager(
+        pulse::skins::SkinCatalog(pulse::ui::SkinManager::builtinSkinsDir(),
+                                  pulse::skins::SkinCatalog::defaultUserDir()),
+        theme);
+    skinManager.start(settings.skin());
+    QObject::connect(&skinManager, &pulse::ui::SkinManager::skinChosen, &settings,
+                     [&settings](const QString& id) { settings.setSkin(id); });
+
+    // Audio engine + its QML controller (QML singleton `PlayerController`). The saved output device
+    // is tried first; if it is absent (unplugged, other machine) the engine plays on the system
+    // default and the preference is left alone, so the device is used again as soon as it is back.
+    pulse::audio::EngineOptions audioOptions;
+    audioOptions.outputDeviceId = settings.outputDevice().toStdString();
+    pulse::ui::PlayerController player(std::make_unique<pulse::audio::AudioEngine>(audioOptions));
+    // Volume and balance are restored, then remembered (`Settings` writes them once a drag
+    // settles).
+    player.setVolume(settings.volume());
+    player.setBalance(settings.balance());
+    QObject::connect(&player, &pulse::ui::PlayerController::volumeChanged, &settings,
+                     [&settings, &player] { settings.setVolume(player.volume()); });
+    QObject::connect(&player, &pulse::ui::PlayerController::balanceChanged, &settings,
+                     [&settings, &player] { settings.setBalance(player.balance()); });
+    // Only an explicit choice is remembered, not a fallback the engine made by itself.
+    QObject::connect(&player, &pulse::ui::PlayerController::outputDeviceChosen, &settings,
+                     [&settings](const QString& id) { settings.setOutputDevice(id); });
+
+    // Shuffle and repeat are restored, then remembered.
+    player.setShuffle(settings.shuffle());
+    player.setRepeat(static_cast<pulse::ui::PlayerController::RepeatMode>(settings.repeat()));
+    QObject::connect(&player, &pulse::ui::PlayerController::shuffleChanged, &settings,
+                     [&settings, &player] { settings.setShuffle(player.shuffle()); });
+    QObject::connect(
+        &player, &pulse::ui::PlayerController::repeatChanged, &settings,
+        [&settings, &player] { settings.setRepeat(static_cast<int>(player.repeat())); });
+
+    // The playlist view of the player's queue (QML singleton `Playlist`). Declared after the
+    // player, so it is destroyed first.
+    pulse::ui::PlaylistModel playlist(player);
+
+    // The list the user left is put back (nothing is loaded or played), then kept up to date. It
+    // is an M3U8 file next to the preferences. Declared after the player: it writes once more as
+    // it is destroyed, while the player still holds the list.
+    pulse::ui::PlaylistPersistence playlistFile(
+        player,
+        QFileInfo(settings.filePath()).absoluteDir().filePath(QStringLiteral("playlist.m3u8")));
+    playlistFile.restore();
+
+    // The spectrum feed (QML singleton `Spectrum`): idle until a view sets `Spectrum.enabled`.
+    // Declared after the player, so it is destroyed first.
+    pulse::ui::SpectrumProvider spectrum(player);
+
+    // The equaliser (QML singleton `EqualizerController`): restored from the preferences, then
+    // remembered on every change (`Settings` writes once a drag settles). Declared after the
+    // player, so it is destroyed first.
+    static_assert(pulse::settings::kEqualizerBandCount == pulse::audio::kEqualizerBands);
+    // The user's presets sit next to the preferences. Declared before the controller, which holds
+    // a pointer to it.
+    pulse::settings::UserPresetStore userPresets(
+        QFileInfo(settings.filePath()).absoluteDir().filePath(QStringLiteral("eq-presets.json")));
+    pulse::ui::EqualizerController equalizer(player);
+    equalizer.setPresetStore(&userPresets);
+    {
+        const pulse::settings::EqualizerState saved = settings.equalizer();
+        equalizer.restore(saved.enabled, saved.autoPreamp, saved.preampDb,
+                          QList<double>(saved.bandsDb.begin(), saved.bandsDb.end()));
+    }
+    QObject::connect(&equalizer, &pulse::ui::EqualizerController::changed, &settings,
+                     [&settings, &equalizer] {
+                         pulse::settings::EqualizerState state;
+                         state.enabled = equalizer.enabled();
+                         state.autoPreamp = equalizer.autoPreamp();
+                         state.preampDb = equalizer.preamp();
+                         const QList<double> bands = equalizer.bands();
+                         std::copy(bands.begin(), bands.end(), state.bandsDb.begin());
+                         settings.setEqualizer(state);
+                     });
+
+    // Where the window was left (QML singleton `WindowMemory`; `Main.qml` gives it the window).
+    pulse::ui::WindowMemory windowMemory(settings);
+    // The windows of the detached layout (QML singleton `WindowGroup`): moved together, stuck to
+    // each other.
+    pulse::ui::WindowGroup windowGroup(settings);
+
+    QQmlApplicationEngine engine;
+    // `image://pulse-icons/<name>?color=<rrggbb>`: built-in SVG icons tinted with a theme colour.
+    engine.addImageProvider(QStringLiteral("pulse-icons"), new pulse::ui::IconProvider);
+    // `image://pulse-skin-preview/<skin id>`: the preview image a skin declares.
+    engine.addImageProvider(QStringLiteral("pulse-skin-preview"),
+                            skinManager.createPreviewProvider());
+    languageManager.setEngine(&engine);
+    QObject::connect(
+        &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+        [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    engine.loadFromModule("Pulse", "Main");
+
+    // Files and folders named on the command line replace the (empty) playlist and start playing.
+    // Relative paths are taken from the directory the command was run in. TODO(phase 10.4): a
+    // second launch hands its arguments to the running instance instead.
+    const QList<QUrl> toOpen =
+        pulse::playlist::urlsFromArguments(parser.positionalArguments(), QDir::currentPath());
+    if (!toOpen.isEmpty()) {
+        player.openMedia(toOpen);
+    }
+
+    return QGuiApplication::exec();
+}

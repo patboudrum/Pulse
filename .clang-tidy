@@ -1,0 +1,18 @@
+---
+# Enabled with -DPULSE_ENABLE_CLANG_TIDY=ON (off by default).
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  performance-*,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  readability-braces-around-statements,
+  readability-container-size-empty,
+  readability-redundant-*,
+  cppcoreguidelines-pro-type-cstyle-cast,
+  cppcoreguidelines-init-variables
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*/(src|tests)/.*'
+FormatStyle: file
+...

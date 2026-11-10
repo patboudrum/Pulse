@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "name": "Pulse Retro",
+  "author": "PULSE contributors",
+  "version": "1.0.0",
+  "license": "GPL-3.0-or-later",
+  "description": "A nod to the classic desktop players: square corners, green LCD, monospace.",
+  "preview": "preview.png",
+  "assets": {
+    "icons": {
+      "play": "icons/play.svg",
+      "pause": "icons/pause.svg",
+      "square": "icons/square.svg",
+      "skip-back": "icons/skip-back.svg",
+      "skip-forward": "icons/skip-forward.svg",
+      "eject": "icons/eject.svg"
+    }
+  },
+  "layout": {
+    "player": {
+      "zones": ["display", "levels", "seek", "controls"],
+      "clock": "left",
+      "displayHeight": 92,
+      "volumeBalance": "side",
+      "buttons": "split",
+      "margin": 8
+    }
+  },
+  "tokens": {
+    "colors": {
+      "glassTint": "#26262CF5",
+      "solidTint": "#26262CFF",
+      "border": "#5C5C66FF",
+      "text": "#D4DACF",
+      "textMuted": "#8E988B",
+      "hover": "#FFFFFF1F",
+      "pressed": "#00000059",
+      "danger": "#FF5A4A",
+      "focusRing": "#4CFF6A",
+      "accent": "#4CFF6A",
+      "spectrumStart": "#27D94B",
+      "spectrumEnd": "#FFB020",
+      "shadowColor": "#000000B3",
+      "insetTint": "#00000080"
+    },
+    "metrics": {
+      "cornerRadius": 0,
+      "titleBarHeight": 24,
+      "resizeGrip": 4,
+      "animationMs": 0,
+      "shadowBlur": 6,
+      "shadowOffsetY": 3
+    },
+    "fonts": {
+      "fontFamily": "JetBrains Mono",
+      "fontFamilyDigital": "JetBrains Mono"
+    }
+  }
+}

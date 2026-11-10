@@ -1,0 +1,35 @@
+# pulse_platform: OS integration behind interfaces (window effects now; tray, MPRIS, SMTC later).
+set(PULSE_PLATFORM_SOURCES
+    IWindowEffects.h
+    NullWindowEffects.cpp
+    NullWindowEffects.h
+    WindowEffectsFactory.cpp
+    WindowEffectsFactory.h
+)
+
+add_library(pulse_platform STATIC ${PULSE_PLATFORM_SOURCES})
+add_library(pulse::platform ALIAS pulse_platform)
+
+target_include_directories(pulse_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_features(pulse_platform PUBLIC cxx_std_20)
+target_link_libraries(pulse_platform PUBLIC Qt6::Gui)
+
+if(WIN32)
+    target_sources(pulse_platform PRIVATE windows/DwmWindowEffects.cpp windows/DwmWindowEffects.h)
+    target_compile_definitions(pulse_platform PRIVATE PULSE_PLATFORM_DWM)
+    target_link_libraries(pulse_platform PRIVATE dwmapi)
+elseif(UNIX AND NOT APPLE)
+    # KWin blur needs KF6 KWindowSystem (kf6-kwindowsystem-devel on Fedora). Optional: without it the
+    # application still works and uses the opaque fallback look.
+    find_package(KF6WindowSystem QUIET)
+    if(KF6WindowSystem_FOUND)
+        message(STATUS "PULSE: KWin blur backend enabled (KF6WindowSystem ${KF6WindowSystem_VERSION})")
+        target_sources(pulse_platform PRIVATE linux/KWinWindowEffects.cpp linux/KWinWindowEffects.h)
+        target_compile_definitions(pulse_platform PRIVATE PULSE_PLATFORM_KWINDOWSYSTEM)
+        target_link_libraries(pulse_platform PRIVATE KF6::WindowSystem)
+    else()
+        message(STATUS "PULSE: KF6WindowSystem not found, KWin blur backend disabled (opaque fallback)")
+    endif()
+endif()
+
+pulse_enable_warnings(pulse_platform)

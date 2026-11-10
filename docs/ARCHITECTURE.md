@@ -1,0 +1,471 @@
+# PULSE — Architecture
+
+> Living document, updated at the end of each phase. Current state: **phase 8.1** (library database schema and migrations).
+
+## 1. Stack
+
+| Area | Choice |
+|---|---|
+| Language / UI | C++20, Qt 6.8+ (Qt Quick / QML) |
+| Build | CMake ≥ 3.24, CMakePresets, Ninja (CI) |
+| Audio (step 2) | miniaudio via vcpkg (WASAPI / PipeWire-Pulse) — since 2.1; FFmpeg decoding (dynamic link) + TagLib tags — since 2.2; custom biquad EQ — since 4.1; KissFFT (via vcpkg) for the spectrum — since 2.5 |
+| Tags (planned, step 8) | TagLib |
+| Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 search planned for 8.4 |
+| OS integration (planned, step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (MPRIS2), WinRT (SMTC), SNI tray |
+| Skins (planned, step 7) | Hybrid design tokens + assets (SVG/PNG/fonts), then optional JSON layout. **Skins never contain executable code.** |
+| Tests | QtTest, run through CTest |
+| Lint / format | clang-format (enforced in CI), clang-tidy (opt-in) |
+
+## 2. Window strategy
+
+- Default: **one docked window** containing internal modules (movable, snappable, shade-able) — works everywhere,
+  including Wayland (clients cannot position their own windows there).
+- Optional **detached windows** only on Windows and X11/XWayland (phase 6.4): the modules in windows of their own that stick to each other and move as groups.
+- **Mini-player** (phase 6.3): the same window reduced to a strip, works everywhere.
+
+## 3. Directory layout
+
+```
+CMakeLists.txt  CMakePresets.json  cmake/        build configuration and helpers
+src/core/        Qt-free foundations (app info; later paths, logging)       [exists]
+src/app/         main.cpp, application bootstrap, QML module "Pulse"        [exists]
+src/audio/       engine, ring buffer, decoders (FFmpeg, miniaudio), (later: DSP EQ, FFT)  [exists: AudioEngine]
+src/metadata/    tag + audio-property reader (TagLib), Qt-free              [exists: TagReader]
+src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exists: PlayQueue]
+src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
+                 (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
+src/library/     SQLite database: schema, migrations, connection (Qt Core + Sql); later scanner, queries, covers, lyrics  [exists: LibrarySchema, LibraryDatabase; step 8, 9]
+src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
+src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
+src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
+src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, DisplayFormat, Fonts]
+qml/             QML components (flat): Main, TitleBar, PlayerModule, EqualizerModule, ModuleHeader, IconButton, ... [exists]
+resources/       translations/ (pulse_fr.ts), icons/lucide/ (SVG), fonts/ (Inter, JetBrains Mono; OFL) [exists]
+skins/           built-in skins (docs/skin-template = the model)            [exists: pulse-glass-dark, pulse-neon, pulse-light, pulse-retro]
+tests/           unit/ and integration/
+packaging/       windows/, rpm/, flatpak/, appimage/
+docs/            this documentation set
+.github/workflows/  CI
+```
+
+## 4. Module boundaries
+
+- Each module is a CMake library `pulse_<name>` aliased as `pulse::<name>`. Libraries do **not** depend on the UI.
+- `src/ui/` is the only layer that bridges the libraries to QML.
+- Cross-module communication goes through C++ interfaces (e.g. `IAudioEngine`, `ILibrary`,
+  `IPlatformIntegration`) and Qt signals on the UI side, so logic is testable without a window.
+- Platform-specific code lives behind interfaces in `src/platform/`, with a no-op/fallback implementation.
+
+### Glass window (phase 1.2)
+
+```
+Main.qml (Window, frameless, transparent)
+ ├─ WindowChrome (Pulse.Ui)  ── IWindowEffects ──> KWinWindowEffects | DwmWindowEffects | Null
+ ├─ GlassPanel   (rounded; tint = blurActive ? glassTint : solidTint)
+ │   └─ TitleBar (drag → chrome.startMove, double-click → maximize, IconButton ×3)
+ └─ ResizeHandles (8 grips → chrome.startResize(edges))
+```
+
+`WindowChrome` applies blur once the window is visible (native surface exists), and re-applies on
+resize / maximize / "reduce transparency". `blurActive` drives the visual fallback.
+
+### Player module and icons (phase 3.1, ADR-0016)
+
+```
+Main.qml ─ GlassPanel ─┬ TitleBar ── IconButton ×3 (minus / square|copy / x)
+                       ├ PlayerModule ── display: DigitalClock · MarqueeText (title) · info line  · SpectrumView (3.4)
+                       │                 seek zone (3.3) · controls row
+                       │     controls: IconButton ×6 (prev, play, pause, stop, next, eject)  +  shuffle, repeat toggles
+                       │     ⇄ PlayerController (state, hasMedia, hasNext, queueLength, shuffle, repeat)
+                       └ temporary test bench (removed piece by piece by 3.2 - 3.5, 5.2; 3.5 took the language / output / transparency controls)
+IconButton ── Icon ── Image "image://pulse-icons/<name>?color=<rrggbb>" ── IconProvider ── :/qt/qml/Pulse/Ui/icons/lucide/<name>.svg
+```
+
+- `PlayerModule` only *signals* `openRequested`; the file dialog stays in `Main.qml`. It holds no state of its own: everything
+  shown comes from `PlayerController`.
+- `Icon` re-requests the image when `color` changes (the provider caches by URL), so a themed colour hot-swap re-tints icons.
+
+### Player display (phase 3.2, ADR-0017)
+
+```
+PlayerController.position / duration ─┐
+Settings.showRemainingTime ("display/showRemainingTime") ─┴─> DigitalClock ── DisplayFormat.clock()  (Pulse.Ui, pure, tested)
+PlayerController.artist / title ──────> PlayerModule.titleText ──> MarqueeText (scrolls only if wider than its box)
+PlayerController.bitrate / sampleRate / channels ──> PlayerModule.infoText  (DisplayFormat.kilohertz() + qsTr words)
+main ── registerBundledFonts() ──> QFontDatabase ◀── Theme.fontFamily / fontFamilyDigital ("Inter", "JetBrains Mono")
+```
+
+- Numbers are formatted in C++ (`DisplayFormat`, unit-tested), words in QML (`qsTr`), so a language switch re-translates them.
+- `MarqueeText` animates only while `running` (player is *playing*) **and** the window is visible and not minimised: no animation
+  frame is requested while paused, stopped or minimised. Pausing keeps the scroll position; a new track or a resize restarts it.
+- The font files are Qt resources of `pulse_ui` (`:/qt/qml/Pulse/Ui/fonts/<family>/<file>.ttf`), registered once at start-up.
+
+### Sliders (phase 3.3, ADR-0018)
+
+```
+PlayerModule:  display · seekZone ─ PulseSlider ── committed ──> PlayerController.seek(s)
+                                           ▲ value = position     (clock previews dragValue while held)
+               levels ─ PulseSlider (volume)  ── moved ──> PlayerController.volume  (knob 0..1) ─ gainForVolume = knob² ─> AudioEngine
+                      └ PulseSlider (balance) ── moved ──> PlayerController.balance (-1..1)  ─────────────────────────────> AudioEngine
+               controls (transport · shuffle · repeat)
+main ── restore ──> Settings.volume / balance ◀── volumeChanged / balanceChanged ── PlayerController   (file written 400 ms after the last change)
+```
+
+- `PulseSlider` holds no state: the parent binds `value` and acts on `moved` / `committed`, so the sliders always show the real engine
+  state (e.g. a seek made elsewhere, a restored volume).
+- QML interaction tests: `tests/qml` (qmltestrunner, stub `Pulse.Ui` module).
+
+### Menus, shortcuts and actions (phase 3.5, ADR-0020)
+
+```
+Main.qml ─ PlayerActions (invisible Item: PulseAction × 21, bare-key ones disabled while `suspended`)
+ │            ├ signals: open / add / quit / minimize / toggleMaximize / shortcuts / about  ──> answered by Main.qml
+ │            └ state: PlayerController · Settings · LanguageManager (what a command does)
+ ├ TitleBar
+ ├ PlayerMenuBar (MenuBar: File · Play · Options · View · Help; PulseMenu / PulseMenuItem / PulseMenuSeparator)
+ │      `menuOpen` ──> PlayerActions.suspended        Options ▸ Language · Audio output (Instantiator, refreshed on open)
+ ├ PlayerModule ── IconButton.shortcutText (from the actions) ──> PulseToolTip "Play (X)"
+ └ ShortcutsDialog (built from the actions) · AboutDialog   (PulseDialog: modal, themed, scrolling)
+PulseSlider: Keys.onShortcutOverride keeps ← → ↑ ↓ PgUp PgDn Home End while focused
+```
+
+- Everything is Qt Quick Controls **Basic**, themed by `Theme` tokens; the menus are in-window popups. Language and audio output moved here
+  from the test bench (which now keeps only the diagnostics, the queue/position text, the error line and the spectrum tuning links).
+- `PlayerController.muted` (not persisted) silences the engine without moving the volume knob.
+
+### Spectrum display (phase 3.4, ADR-0019)
+
+```
+AudioEngine ─ tap ─> SpectrumService (analysis thread) ─> SpectrumProvider (`Spectrum`, ~60 Hz timer, only while enabled & playing)
+                                                              │ frameChanged
+Settings.visualization (0 bars · 1 scope · 2 off) ──> SpectrumView.mode      ▼
+Theme.spectrumStart / spectrumEnd ────────────────> SpectrumView ── source: Spectrum   (reads bands / waveform when painting)
+                                                      │ SpectrumGeometry: buildBars / buildScope / PeakHold (pure, tested)
+                                                      ▼
+                                      one QSGGeometryNode + QSGVertexColorMaterial (vertex colours = the gradient)
+PlayerModule: Binding Spectrum.enabled = window visible & not minimised & mode ≠ off;  click / Enter on the area = next mode
+```
+
+### Design tokens and theme (phase 1.3)
+
+```
+skins/pulse-glass-dark/skin.json ──embedded──> :/qt/qml/Pulse/Ui/skins/pulse-glass-dark/skin.json
+        │ parseTheme()  (pulse::skins, Qt-only, strict validation, missing key → default)
+        ▼
+ThemeTokens (struct; member initialisers = Glass Dark, last-resort fallback)
+        ▼
+Theme (Pulse.Ui QML singleton, one property per token, all notified by `tokensChanged`)
+        ▼
+QML: `import Pulse.Ui` → `color: Theme.text`, `radius: Theme.cornerRadius`, `font.family: Theme.fontFamily`
+```
+
+- Token groups: `colors`, `metrics`, `fonts`. Colours are `#RGB` / `#RRGGBB` / `#RRGGBBAA` (CSS order).
+- `Theme::applyTokens()` is the hot-swap entry point (called by `SkinManager`, see below); `applyJson()` validates a
+  document first and an invalid one is rejected, the current theme being kept.
+- QML files never contain colour/size/font literals for themeable things; they read `Theme`.
+
+### Skins: catalog, selector, hot swap, player layout (phases 7.1 – 7.4)
+
+```
+embedded :/…/skins/<id>/  +  ~/.local/share/pulse/skins/<id>/ or <id>.pulseskin     (%APPDATA%\PULSE\skins on Windows)
+        │ SkinCatalog.rescan()  (manifests only: name, author, tokens, hasPreview, or the error)
+        ▼
+SkinManager (QML singleton, app-owned)  ── skins / activeSkin / failedSkin / failedReason ──> SkinsDialog (View ▸ Skins…)
+        │ apply(id): load() whole skin → register fonts → setSkinIcons() → Theme.applyTokens(tokens, name, layout) → release old fonts
+        │ start(Settings.skin) at launch: resolve() = the skin or the built-in default (preference untouched)
+        └ skinChosen(id) ──> Settings.skin            SkinPreviewProvider: image://pulse-skin-preview/<id>
+```
+
+- A switch is atomic: a skin that cannot be read or whose font Qt refuses changes nothing and reports why.
+- **Player layout (7.4, ADR-0034):** the manifest's optional `layout.player` (`PlayerLayout`: `zones`, `clock`, `displayHeight`, `volumeBalance`, `buttons`, `margin`) is validated like the tokens
+  and reaches QML as `Theme.player…`. `PlayerModule` places its four rows from it (`zoneY()`); `Main.qml` makes the window as much taller / shorter as the player (`player.layoutExtra`).
+  Only the player module is arranged by a skin: the module stack, the window limits and the mini-player are not.
+- `Theme` is created in `main` (not default-constructible, so that QML gets that very instance); `Icon.qml` reloads its image
+  on `Theme.skinRevision`, so a skin's icons replace the built-in ones live.
+
+### Library database (phase 8.1, ADR-0035)
+
+```
+LibrarySchema   libraryMigrations()  v1 = folders · tracks · play_history (+ indexes)      (data only; never edit a shipped step)
+LibraryDatabase open(path):  driver? → mkdir → open → read user_version (header check; damaged → <path>.bad + new file)
+                             → PRAGMA foreign_keys=ON, journal_mode=WAL, synchronous=NORMAL
+                             → applyMigrations(): per step  BEGIN IMMEDIATE → re-read user_version → statements → user_version=N → COMMIT
+```
+
+- **One `LibraryDatabase` (= one connection) per thread** on the same file: the scanner (8.2) writes, the UI reads (WAL). Not wired into `main` yet.
+- `tracks` is denormalised on purpose (artist / album are text columns, `COLLATE NOCASE`; unknown = `''` / `0`, never-played = `NULL`); the Artist → Album tree is a `GROUP BY` served by an index.
+  `play_history` holds each play; `tracks.play_count` / `last_played_at` are the totals the "most played" / "recent" views sort by.
+- A database from a newer PULSE is refused untouched (`DatabaseError::NewerSchema`); a failed step is rolled back (`MigrationFailed`).
+
+### Internationalisation (phase 1.3)
+
+- Source language is **English** (`qsTr("...")`); French is `resources/translations/pulse_fr.ts`, compiled by
+  `qt_add_translations` into `:/i18n/pulse_fr.qm`. Refresh the `.ts` with
+  `cmake --build build/debug --target update_translations`.
+- `LanguageManager` (created in `main`, exposed to QML as a singleton) resolves `system | en | fr`,
+  installs the `QTranslator` and calls `QQmlEngine::retranslate()` → live language switch.
+
+### Preferences (phase 1.4)
+
+```
+$XDG_CONFIG_HOME/PULSE/pulse.ini  (Linux)  ·  %APPDATA%\PULSE\pulse.ini  (Windows)
+        │ QSettings (INI), validated on read, written immediately on every change
+        ▼
+pulse::settings::Settings  (QObject, QML singleton `Settings` — `import Pulse.Settings`)
+   language · reduceTransparency · skin      (typed properties + NOTIFY signals)
+        ▲                         │
+ main.cpp: LanguageManager        QML: WindowChrome { reduceTransparency: Settings.reduceTransparency }
+ ⇄ Settings.language              (the toggle writes Settings.reduceTransparency)
+```
+
+- Keys: `interface/language`, `appearance/reduceTransparency`, `appearance/skin`, `schemaVersion` (root).
+  Avoid a section named `general`: QSettings treats it as the root group.
+- Validation is on *shape* only (language tag, skin id = `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`, never a path);
+  the module that uses a value decides whether it exists. Invalid / missing → default, with a warning.
+- Libraries do not read the file: `main` / QML hand values to them. New preferences are added as a typed
+  property + key in `Settings` (+ a test); later steps persist volume, EQ, layout… the same way.
+
+## 5. Audio threading model (step 2)
+
+Implemented in phase 2.1 (✅), gapless in 2.3 (✅) — see ADR-0011 and ADR-0013:
+
+```
+UI thread                       decoder thread (1 per file)            device callback (real-time)
+PlayerController ──> AudioEngine ─ atomics ─>  IDecoder ──> RingBuffer ──────> volume · balance · fade ──> device
+   (QTimer 30 Hz polls state/position)        (SPSC, ~1.4 s)    ▲                       │
+                                                                └── flush on seek ◀─────┘ (callback is the only reader)
+```
+
+1. ✅ Decoder thread fills a lock-free ring buffer; at the end of a file it moves on to the *prepared* next track by itself.
+2. ✅ The audio callback (real-time: no allocation, no locks) applies the equaliser (4.1, ADR-0021), then — after the analysis tap — volume
+   and balance. The tap sits behind the EQ, so the display shows the equalised sound but does not follow the volume knob.
+3. ✅ **Analysis (2.5)** — see below: the callback copies what it plays into a second lock-free ring (the *tap*), an analysis
+   thread runs the FFT, the UI reads the latest result once per frame.
+4. ✅ UI → engine commands are atomics (state, volume, balance, seek target + counters) rather than a message queue:
+   enough for transport. Gapless added one mutex (`m_nextMutex`) between the control and decoder threads only; the callback
+   still never locks. A command queue can replace all this if the command set grows further.
+
+### Equaliser (phase 4.1, ADR-0021)
+
+```
+control thread ── setEqualizer ──> atomics (enabled, preamp, 10 gains) + version ──┐
+                                                                                   ▼
+ring read ─> Equalizer::process (preamp → 10 peaking biquads, cross-faded with the dry signal) ─> tap ─> volume · balance · fade
+```
+
+- `Equalizer` (`src/audio/Equalizer.{h,cpp}`, Qt-free): `setSettings` / `setSampleRate` from the control thread, `process` / `reset` from the
+  callback. The callback re-reads the atomics when the version counter moved; gains then *ramp* (400 dB/s) and the coefficients are recomputed
+  every 32 frames while a gain moves. State is double precision (TDF2); disabled and settled it does not touch the samples (bit-exact).
+- `reset()` on a seek flush and on a device change (filters remember the audio before the jump); the sample rate follows the device
+  (`setSampleRate` at open / `changeManualSampleRate`), the settings stay.
+- `Equalizer::responseDb(settings, hz, rate)` = the same coefficients as the audio path: the response curve of 4.2 is drawn from it.
+
+### Equaliser UI (phase 4.2, ADR-0022)
+
+```
+EqualizerModule ─ PulseTextButton ON / AUTO / Reset / PRESETS ─┐                      ┌─> AudioEngine::setEqualizer (effective preamp)
+   │            ─ PulseSlider (vertical) ×11 ─ moved ─┴> EqualizerController ─┼─> curve (QList<double>, 81 samples) ─> Shape polyline
+   │                                                     (Pulse.Ui singleton)  └─> changed() ─ main ─> Settings.setEqualizer ─ 400 ms ─> pulse.ini
+   │   PRESETS ─ PulseMenu / save dialog ─> apply / save / delete ─> EqualizerController ─> UserPresetStore ─> eq-presets.json (JSON, atomic)
+   └ readout (own line): the slider hovered / focused / dragged, else the preset in use
+Settings.equalizerVisible ──> Main.qml (module shown, window height) · PlayerModule button · View ▸ Equalizer / Alt+G (PlayerActions.equalizer)
+```
+
+- `EqualizerController` (`src/ui/`): `enabled`, `autoPreamp`, `preamp` (user's), `effectivePreamp` (sent), `bands`, `frequencies`, `rangeDb`,
+  `curve`; `setBand` / `reset` invokable, `restore` for start-up. AUTO = minus the loudest boost of the bands; the curve is the bands alone.
+  It drives `PlayerController::engine()` (like `SpectrumProvider`) and must be destroyed before the player.
+- The module owns no state: sliders bind to the controller and only report `moved`. Hover / focus / drag of a slider feeds the read-out
+  (`inspected`), AUTO (preamp disabled) switches the read-out to the computed preamp.
+
+- Presets (phase 4.3, ADR-0023): `EqualizerController` gets `builtInPresets` (ids), `userPresets` (names), `currentBuiltInPreset` /
+  `currentUserPreset` (deduced from the gains), `applyBuiltInPreset` / `applyUserPreset` / `saveUserPreset` / `deleteUserPreset` /
+  `checkPresetName`, and `setPresetStore` (the application owns the `settings::UserPresetStore`, in `src/settings/EqualizerPresets.{h,cpp}`,
+  which also holds the built-in table). Names of the built-in presets are translated in `EqualizerModule.qml`.
+
+### Playlist (phase 5.1, ADR-0024)
+
+```
+PlayerController ── owns ──> QStringList m_tracks + PlayQueue          removeTracks(rows) · reorderTracks(permutation)
+      │ tracksReset / tracksInserted / tracksRemoved / tracksReordered (before queueChanged)        ▲
+      ▼                                                                                            │ removeSelected · moveSelectedTo(slot)
+PlaylistModel (QML singleton `Playlist`)  rows: title · duration · path · selected · current ───────┘
+      │  selection per row · tags read lazily for displayed rows · currentRow follows queueChanged
+      ▼
+PlaylistModule ─ ListView (interactive: false) ─ delegate: "n. Artist – Title  m:ss"
+                 TapHandler ×4 (Ctrl/Shift combinations) · DragHandler (rows) · WheelHandler · Keys (↑ ↓ Home End PgUp PgDn Del Enter Ctrl+A Esc)
+Settings.playlistVisible ──> Main.qml (module shown, window height) · PlayerModule button · View ▸ Playlist / Alt+E (PlayerActions.playlist)
+```
+
+- `PlayQueue::remove(indices)` / `reorder(permutation)` keep the playing order (shuffle history included) and relabel the tracks. After the
+  current track is removed the queue is in a "gap" state (`currentRemoved()`): `next` / `previous` step over the gap. The controller keeps
+  playing a removed track (its `TrackRef` has `index = -1`) and `currentIndex` is -1 until another track is loaded.
+- `PlaylistModel` reads tags the first time a row's text or duration is asked for (`QAbstractListModel::data`, cached per row) so a long list
+  costs only what is on screen; it tells the views about edits with proper row signals (`layoutChanged` for a move) and is checked with
+  `QAbstractItemModelTester`.
+
+### Adding files and folders (phase 5.2, ADR-0025)
+
+```
+FileDialog (Open / Add) ─┐
+FolderDialog (Open / Add)┼─> PlayerController.openMedia(urls, audioOnly) · addMedia(urls, audioOnly)
+MediaDropArea (drop) ────┤        │  local paths ──> playlist::expandPaths(paths, audioOnly, ScanLimits)
+pulse [files…] (main.cpp)┘        │                    folder: files first, then sub-folders, natural order, no hidden, links guarded
+                                  ▼
+                       setQueue(...) + play()   /   enqueue(...) (+ playIndex(first) when nothing was loaded)  ──> tracks* signals ──> PlaylistModel
+```
+
+- `expandPaths` is pure Qt Core (`src/playlist/MediaFiles.{h,cpp}`); `ExpandResult` carries the files, the number of ignored entries and
+  whether the 20 000-file limit cut the scan. The controller turns "nothing found" and "cut short" into `errorString`.
+- Dialogs live in `Main.qml`; `PlaylistModule` (Add ▾ menu) and `PlayerActions` (File menu) only emit requests. `MediaDropArea` is a `DropArea`
+  with a frame; it passes `audioOnly = true`.
+
+### Playlist files, sort, total time, persistence (phase 5.3, ADR-0026)
+
+```
+open / add / drop / argument ──> expandPaths ──> a .m3u / .m3u8 / .pls among the paths is replaced by the existing files it lists
+                                                  (playlist::readPlaylist: parse only; skippedInPlaylists counts what could not be queued)
+File ▸ Save playlist… · List ▸ Save… ──> Main.qml saveDialog ──> Playlist.save(url) ──> titles + lengths of the rows
+                                                  ──> PlayerController.savePlaylist(url, entries) ──> playlist::writePlaylist (QSaveFile)
+List ▸ Sort by… / Reverse / Randomize ──> PlaylistModel.sortBy / reverse / randomize ──> one permutation ──> PlayerController.reorderTracks
+PlaylistModel: 10 ms timer reads the tags nobody asked for (5 ms slices) ──> totalSeconds · totalComplete ──> footer "Total 48:12(+)"
+
+tracks* signals ──> PlaylistPersistence (800 ms after the last edit, and at destruction) ──> $CONFIG/PULSE/playlist.m3u8 (paths only)
+start-up: PlaylistPersistence.restore() ──> PlayerController.restoreTracks(paths)   (nothing loaded, nothing played, missing files kept)
+shuffle / repeat ⇄ Settings (playlist/shuffle, playlist/repeat), wired in main.cpp
+```
+
+- `PlaylistFile` is pure Qt Core: `readPlaylist` / `parsePlaylist` (UTF-8 else Latin-1, relative entries resolved, streams counted as ignored, no
+  existence check), `writePlaylist` / `serializePlaylist` (UTF-8, relative below the playlist's folder, atomic). `MediaFiles` calls it for the
+  playlist files among the paths it expands and only then checks that the entries exist.
+
+### Spectrum analysis (phase 2.5, ADR-0015)
+
+```
+device callback ──(tap: SPSC ring, 340 ms)──> analysis thread (10 ms) ──(mutex, ~600 floats)──> SpectrumProvider (QML `Spectrum`)
+ (only when enabled)                          SpectrumService + SpectrumAnalyzer              QTimer 60 Hz, only when shown & sound
+```
+
+- `AudioEngine`: `setAnalysisEnabled`, `readAnalysisFrames` (one consumer), `clearAnalysis`, `analysisSampleRate`. The tap is
+  taken *after* the ring read and *before* volume / balance / fade: the picture does not follow the volume knob. Off by default:
+  the callback then copies nothing. When nobody reads, the newest frames are dropped (never blocks).
+- `SpectrumAnalyzer` (pure, Qt-free, deterministic): mono mix → circular window of `fftSize` samples → periodic Hann → KissFFT
+  real FFT → amplitude of the sine behind each bin (a full-scale sine is 0 dBFS) → per bar: max over its bins (interpolated when
+  the bar is narrower than a bin) on a log frequency axis → dB, tilt (+3 dB/octave around 1 kHz) → `[minDb, maxDb]` mapped to
+  0..1 → instant rise, fall `smoothing^(dt·60)`, snapped to 0 below 0.002. The newest `scopeSize` samples are published as the
+  oscilloscope waveform.
+- `SpectrumService`: the analysis thread. Inactive (default) = tap off, thread asleep. Each step pulls the tap, pushes it to the
+  analyzer, publishes a `SpectrumFrame{bands, waveform, sequence}` under a mutex. No audio for > 0.1 s while "playing", or any
+  empty step while paused / stopped → silence is fed so that the bars fall instead of freezing. A change of the engine's sample
+  rate (new output device) reconfigures the analyzer and drops the stale tap. `process(dt)` is public so tests drive it without
+  the thread.
+- `SpectrumProvider` (`Pulse.Ui`, QML singleton `Spectrum`): `enabled` (set by the view from its visibility), `bands`,
+  `waveform`, `running`, and the presentation settings (`bandCount`, `fftSize`, `smoothing`, `minFrequency`, `maxFrequency`).
+  It activates the service only while `enabled` and (playing or bars still moving); at rest it stops the timer and the thread.
+
+Decoding (phase 2.2, ADR-0012): `openDecoder()` runs shared checks (exists, regular file, non-empty, readable), tries the FFmpeg
+decoder first (`FfmpegDecoder.cpp`: demux → decode → `swresample` to stereo float at the device rate, `file:` protocol only), then
+falls back to miniaudio's WAV/FLAC/MP3 decoders. Failures carry a `LoadError` (`NotFound`, `Unreadable`, `Unsupported`, `NoAudio`,
+`DeviceUnavailable`) that `PlayerController` turns into a translated message. Tags are read separately by `pulse_metadata`
+(`readMetadata(path)`), on the UI thread at `open()`; a file with unreadable tags still plays.
+
+`AudioEngine` states: `Stopped` / `Playing` / `Paused`. `load()` opens the file first and replaces the current one only
+on success. End of the last track → state `Stopped`, `consumeFinished()` true once; `PlayerController` then rewinds and emits
+`finished()`.
+
+### Queue and gapless (phase 2.3, ADR-0013)
+
+```
+PlayerController ── owns ──> QStringList tracks + PlayQueue (order: next/prev, shuffle, repeat)
+      │ scheduleNext(): "after this one, play X"            ▲ syncTrack(): engine.currentSerial() changed → advance queue
+      ▼                                                      │
+AudioEngine.prepareNext(path) ─ m_next (mutex) ─> decoder thread ── at EOF of the current track:
+                                                     swap decoders, push a TrackBoundary{ringIndex, serial, length}
+                                                                │ SpscQueue (8)
+                         device callback ◀──────────────────────┘ crossing the boundary: position := 0, duration, currentSerial := serial
+```
+
+- **Gapless** = the decoder keeps writing into the same ring: the first frame of track B follows the last frame of track A.
+  Nothing is flushed. The callback learns about the change from a `TrackBoundary` (absolute ring index → exact frame).
+- **Commit protocol.** `prepareNext` (control thread) fills the `m_next` slot, under `m_nextMutex` (never taken by the callback).
+  The decoder thread takes it at the end of the current track and publishes `committedSerial`; until the callback crosses the
+  boundary (`currentSerial == committedSerial` again) the engine is "committed". While committed, `prepareNext` / `cancelNext`
+  answer *too late* and change nothing, so the controller keeps following what the engine decided.
+- **Seek or stop inside that window** (the last ≤ 1.4 s of a track, successor already decoding): the finished decoder is kept
+  (`m_previous`); the seek swaps back to it, the successor is rewound into the slot, and the flush re-labels the callback's
+  position with the right track. Seeking therefore never lands in the wrong file.
+- **End of playback.** With nothing prepared the decoder does *not* give up at once: it waits until ≤ 50 ms of audio remain
+  (`kSealMs`), so a successor can be prepared during the whole playback of the track, even a file shorter than the ring, and
+  pausing never ends anything. Then it "seals" (`m_eof`) and the callback raises `finished`.
+- **Fallback.** If the successor cannot be prepared (unreadable file) or the queue changed at the last moment, playback ends
+  as above and `PlayerController` loads the next track normally (a short gap), skipping files that cannot be opened.
+- **Tests without a device:** `EngineOptions::manualSampleRate` makes the engine render only on `renderOffline()`, called by
+  the test thread (which then *is* the real-time thread): `test_gapless` checks every sample around the joins.
+
+## 6. Conventions
+
+- **Language:** code, comments and commits in English; user-facing strings via `qsTr` / Qt translations (FR + EN).
+- **C++:** C++20; formatting by `.clang-format` (4 spaces, 100 columns); classes `PascalCase`, methods
+  `camelCase`, members `m_`; one file per class, named after it; no exceptions in real-time code.
+- **Warnings:** `-Wall -Wextra -Wpedantic` (`/W4` on MSVC); `PULSE_WARNINGS_AS_ERRORS=ON` in presets and CI.
+- **QML:** components in `PascalCase`; no hard-coded colours/paths (everything through `Theme`, phase 1.3);
+  every user-visible string goes through `qsTr()`.
+- **Placeholders:** unfinished work is marked `TODO(phase X.Y)`.
+- **Commits:** Conventional Commits. One short-lived branch per phase.
+- **Licenses:** every dependency listed in `docs/THIRD_PARTY.md` (created when the first third-party library is added).
+  Qt, FFmpeg, TagLib and KF6 are LGPL and dynamically linked.
+- **Application ID:** `org.pulseplayer.Pulse` (provisional, to confirm before step 11).
+
+### Output device (phase 2.4, ADR-0014)
+
+```
+Settings.outputDevice ("audio/outputDevice") ──main──> EngineOptions.outputDeviceId ──> AudioEngine ── miniaudio context/device
+        ▲                                                                                  ▲  outputDevices() / setOutputDevice(id)
+        └── PlayerController.outputDeviceChosen(id)  ◀── QML: PlayerController.setOutputDevice(id)      (outputLost() polled at 30 Hz)
+```
+
+- `AudioEngine::outputDevices()` → `{ id, name, isDefault }` (id = `"<backend>:<hex>"`); `PlayerController.outputDevices` adds a
+  first "System default" entry (empty id) and is refreshed on demand (`refreshOutputDevices()`), not by hot-plug events.
+- `setOutputDevice(id)` works while playing: `suspend()` (close device, join decoder, note heard track + position + state) →
+  `openDevice(id)` → `resume()` (reopen the file at the new rate with the **same serial**, seek, restore state). On failure the
+  previous device / the system default is restored. See the ADR for the failure and fallback rules.
+- Threading: still one control thread; the callback is never running while the pipeline is rebuilt (the device is closed first),
+  so no new synchronisation is needed.
+
+
+### Window layout: modules, mini-player, placement, detached windows (phases 6.1 - 6.4, ADR-0027 - 0030)
+
+```
+Settings (layout/*)   layoutMode "stacked"|"mini"|"detached", moduleOrder, equalizer|playlist Visible / Shaded
+                      window_<mode>/ screen, x, y, width, height          (WindowPlacement, one per mode;
+                      window_equalizer|playlist/ the same for the module windows of the detached mode)
+        ▲                                   ▲
+Main.qml ── changeMode() ── WindowMemory (QML singleton, src/ui) ── resolvePlacement() (src/settings, pure)
+ ├ stacked: TitleBar · PlayerMenuBar · PlayerModule · ModuleDock{ EqualizerModule, PlaylistModule }
+ ├ mini:    MiniPlayer (strip, fixed 72 px high, own transport / seek / volume)
+ └ detached: the window above without the dock, + DetachedWindow × 2 (the module items are re-parented into them)
+                 WindowGroup (QML singleton, src/ui) ── dockedGroup() / snapOffset() (src/settings/WindowSnap, pure)
+```
+
+- **Stacked ⇄ mini** is one `Window` whose size limits and content change (`applyLimits`, `changeMode`). Sequence on a change:
+  `WindowMemory.pause()` (old mode written) → new limits → `WindowMemory.mode` → `WindowMemory.restore(defaultSize)`.
+- **`WindowMemory`** follows the window (400 ms after the last move or resize, and at exit), never writes a maximized, minimized or hidden
+  window, and keeps the placement of each mode apart. The position is saved **relative to its screen** (name + offset). On **Wayland** only
+  the size is kept (`positioning` is false: a client can neither know nor choose its place).
+- **`resolvePlacement`** (no Qt Gui, tested with invented screen arrangements): saved size bounded by the mode's limits and the screen;
+  a vanished screen sends the window to the middle of the primary one; the window is pulled back entirely inside the available area;
+  a screen without area (XWayland before its outputs exist) is ignored.
+- The module flags moved from `equalizer/*`, `playlist/*` to `layout/*`; the old keys are still read and are removed when the new one is written.
+
+#### Detached mode (phase 6.4, ADR-0030)
+
+```
+strip / title bar drag ──> Main.startMove(id) ──> WindowGroup.beginMove(id, shift)      QCursor::pos() at the start
+        pointer moves  ──> Main.continueMove()──> WindowGroup.updateMove()
+                             start rects + (cursor − start cursor) ──> snapOffset(group, others, screens) ──> setPosition()
+        release        ──> Main.endMove()     ──> WindowGroup.endMove()
+dockedGroup(rects, start)   windows whose edges touch (≤ 1 px, sharing some length), transitively; Shift = the window alone
+```
+
+- Module windows exist only while shown (`shown = detachedLayout && !changingMode && visible`); `WindowGroup.add/remove` follow their visibility, so a
+  hidden or minimized window is neither moved nor snapped to. `restore(id, defaultSize, defaultPosition)` gives the remembered place or the one below the player.
+- `Main.quitting` (set by the player's close and by Quit) tells the close Qt sends to every window at exit from a user's close of a module window.

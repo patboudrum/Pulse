@@ -1,0 +1,72 @@
+{
+  "//": "PULSE skin template. Copy this whole 'my-skin' folder into your skins folder (View > Skins... > Open skins folder), rename it, edit, then press Refresh. JSON has no comments, so every key named '//' is just a note: PULSE ignores it. The values below are the Pulse Glass Dark ones; change what you like and delete what you do not need (a missing token keeps its default).",
+
+  "schemaVersion": 1,
+
+  "name": "My Skin",
+  "author": "Your name",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "description": "One line shown under the name in the skin selector.",
+
+  "//preview": "Optional. A PNG (at most 1024x1024 px and 1 MiB), about 320x200 looks good. Without it, the selector draws a small sample from your colours. To use one, add the line:   \"preview\": \"preview.png\",",
+
+  "assets": {
+    "//": "Optional. Fonts: up to 6 .ttf/.otf files, then use their family name in tokens.fonts. Icons: up to 64 SVG files, named after the built-in icons: chevron-down chevron-up copy eject list-music maximize-2 minimize-2 minus pause play repeat repeat-1 shuffle skip-back skip-forward sliders-vertical square x. 'currentColor' in an SVG follows the colour the UI asks for. Fonts: add  \"fonts\": [\"fonts/MyFont.ttf\"],",
+    "icons": {
+      "play": "icons/play.svg"
+    }
+  },
+
+  "layout": {
+    "//": "Optional. How the player module is arranged (nothing else moves: the window, the equaliser and playlist stack and the mini-player are the same for every skin). Every value below is the default; delete the whole block to keep it, or change what you like. A known key with a wrong value makes the skin unusable (PULSE says which).",
+    "player": {
+      "//zones": "The rows of the player, top to bottom, in this order. Choose from: display (clock, title, spectrum), seek (position bar), levels (volume and balance), controls (the buttons). 'display' and 'controls' are required; leave 'seek' or 'levels' out to hide it. Each at most once.",
+      "zones": ["display", "seek", "levels", "controls"],
+      "//clock": "Side of the display the clock sits on: left or right.",
+      "clock": "left",
+      "//displayHeight": "Height of the display, 84 to 160.",
+      "displayHeight": 100,
+      "//volumeBalance": "side = volume and balance on one row; stacked = two rows.",
+      "volumeBalance": "side",
+      "//buttons": "split = transport on the left, toggles on the right, one row; stacked = transport then toggles, both centred, two rows.",
+      "buttons": "split",
+      "//margin": "Space around the rows, 6 to 24.",
+      "margin": 12
+    }
+  },
+
+  "tokens": {
+    "colors": {
+      "//": "#RGB, #RRGGBB or #RRGGBBAA (alpha LAST, like CSS). Keep text readable on solidTint and glassTint.",
+      "glassTint": "#14141F8C",
+      "solidTint": "#14141CF7",
+      "border": "#FFFFFF1F",
+      "text": "#E8E8F0",
+      "textMuted": "#A0A0B8",
+      "hover": "#FFFFFF1A",
+      "pressed": "#FFFFFF2E",
+      "danger": "#E5484D",
+      "focusRing": "#8B5CF6",
+      "accent": "#8B5CF6",
+      "spectrumStart": "#8B5CF6",
+      "spectrumEnd": "#22D3EE",
+      "shadowColor": "#00000073",
+      "insetTint": "#00000047"
+    },
+    "metrics": {
+      "//": "Whole numbers. cornerRadius 0-32, titleBarHeight 20-64, resizeGrip 2-16, animationMs 0-1000 (0 = no animation), shadowBlur 0-64, shadowOffsetY -32..32.",
+      "cornerRadius": 12,
+      "titleBarHeight": 32,
+      "resizeGrip": 6,
+      "animationMs": 150,
+      "shadowBlur": 24,
+      "shadowOffsetY": 8
+    },
+    "fonts": {
+      "//": "Family names. 'Inter' and 'JetBrains Mono' ship with PULSE; any family installed on the system or provided in assets.fonts works.",
+      "fontFamily": "Inter",
+      "fontFamilyDigital": "JetBrains Mono"
+    }
+  }
+}

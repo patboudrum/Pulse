@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "name": "Pulse Neon",
+  "author": "PULSE contributors",
+  "version": "1.0.0",
+  "license": "GPL-3.0-or-later",
+  "description": "Deep violet glass, neon edges, violet-to-cyan spectrum.",
+  "preview": "preview.png",
+  "tokens": {
+    "colors": {
+      "glassTint": "#0B0618B8",
+      "solidTint": "#0C071AF7",
+      "border": "#C084FC59",
+      "text": "#F5EBFF",
+      "textMuted": "#B9A0DC",
+      "hover": "#C084FC26",
+      "pressed": "#C084FC47",
+      "danger": "#FF4D79",
+      "focusRing": "#22E5FF",
+      "accent": "#C65BFF",
+      "spectrumStart": "#B026FF",
+      "spectrumEnd": "#19F0FF",
+      "shadowColor": "#9333EA73",
+      "insetTint": "#00000066"
+    },
+    "metrics": {
+      "cornerRadius": 14,
+      "titleBarHeight": 32,
+      "resizeGrip": 6,
+      "animationMs": 180,
+      "shadowBlur": 32,
+      "shadowOffsetY": 0
+    },
+    "fonts": {
+      "fontFamily": "Inter",
+      "fontFamilyDigital": "JetBrains Mono"
+    }
+  }
+}

@@ -1,0 +1,762 @@
+# PULSE — Decision log (ADR)
+
+Short records of technical decisions. Newest at the bottom.
+
+## ADR-0001 — Technology: Qt 6 / QML + C++20
+- **Date:** step 0.1. **Status:** accepted (chosen by the product owner).
+- **Why:** native KWin blur on KDE (X11 + Wayland) through KF6 KWindowSystem, GPU-rendered 60 fps spectrum
+  without a web bridge, mature audio/OS integration, Qt-based KDE Flatpak runtime.
+- **Consequences:** more C++ effort than a web stack; LGPL dynamic linking; FFmpeg codec availability on
+  Fedora/Flatpak to be verified in phase 2.2. Minimum Qt version: 6.8 LTS.
+
+## ADR-0002 — Window strategy
+- **Date:** step 0.1. **Status:** accepted.
+- Wayland forbids clients from positioning their windows, so the default is a **single docked window** with
+  internal snappable modules. Detached windows are offered only on Windows and X11/XWayland.
+
+## ADR-0003 — Skin system: hybrid (tokens + assets, then JSON layout), no executable code
+- **Date:** step 0.2. **Status:** accepted.
+- QML can run arbitrary JavaScript and read local files, so skins are **data only** (JSON, SVG/PNG, fonts).
+  Tier 1 = tokens + assets + schema validation + fallback; tier 2 = optional JSON layout.
+  `.wsz` import is a possible post-1.0 bonus, never shipped with the app.
+
+## ADR-0004 — Project license: GPL-3.0-or-later
+- **Date:** step 0.3. **Status:** accepted.
+- Compatible with all planned LGPL dependencies (Qt, FFmpeg, TagLib, KF6).
+
+## ADR-0005 — Application ID: `org.pulseplayer.Pulse` (provisional)
+- **Date:** step 0.3. **Status:** provisional; confirm before packaging (step 11).
+
+## ADR-0006 — Dependencies and tests kept minimal in phase 1.1
+- **Date:** phase 1.1. **Status:** accepted.
+- No `vcpkg.json` yet: Qt is the only dependency. The manifest is added in phase 2.1 with the first
+  non-Qt library (miniaudio / FFmpeg / KissFFT), and Windows CI will then use the vcpkg toolchain.
+- **QtTest** is used instead of Catch2 (no extra dependency, integrates with CTest).
+- clang-format is enforced in CI with a pinned version (`pip install clang-format==23.1.5`) to avoid
+  formatting drift between machines; clang-tidy is opt-in (`PULSE_ENABLE_CLANG_TIDY`).
+- `PULSE_WARNINGS_AS_ERRORS` is OFF by default for contributors' ad-hoc builds and ON in every preset.
+
+## ADR-0007 — Glass window: platform interface + UI view-model, opaque fallback
+- **Date:** phase 1.2. **Status:** accepted (KWin and DWM backends still to be validated on real targets).
+- Blur is requested through `pulse::platform::IWindowEffects` (backends: KWin via KF6 KWindowSystem,
+  Windows 11 DWM acrylic, null). The UI sees it only through `pulse::ui::WindowChrome` (`blurActive`).
+- **Fallback:** blur unavailable (no KF6 at build time, non-KWin compositor, Windows < 22H2) or option
+  "reduce transparency" → near-opaque tint instead of the translucent glass tint. The window is always
+  `color: transparent` and the rounded `GlassPanel` paints the background.
+- **KF6 WindowSystem is an optional build dependency** (`find_package(... QUIET)`): the project builds and
+  runs without it, which keeps contributor setup and CI simple. Fedora: `kf6-kwindowsystem-devel`.
+- The blur region is a rounded-rectangle region (rebuilt on resize / maximize) so the blur follows the corners.
+- Window move/resize use the native `QWindow::startSystemMove/startSystemResize` (works on Wayland and X11,
+  keeps Windows Snap behaviour). Resize grips are 6 px invisible `MouseArea`s inside the window.
+- QML files are kept **flat** in `qml/` (one module `Pulse`) so they see each other and the `Theme`
+  singleton without extra imports. C++ view-models live in the separate static QML module `Pulse.Ui`.
+- Qt policy `QTP0001` is set to NEW (default `:/qt/qml/` prefix).
+- No drop shadow yet: Wayland clients cannot rely on server-side shadows for frameless windows;
+  decided in ADR-0008 (no window shadow).
+
+## ADR-0008 — Design tokens: JSON document → `ThemeTokens` → `Theme` QML singleton
+- **Date:** phase 1.3. **Status:** accepted (document format provisional until phase 7.1).
+- The default theme is the document `skins/pulse-glass-dark/skin.json` (`schemaVersion` 1, `name`, `tokens`
+  with `colors` / `metrics` / `fonts`), embedded in the Pulse.Ui module. It is parsed by `pulse::skins::parseTheme`.
+  Phase 7.1 extends the same file into the full skin manifest (author, version, license, assets).
+- Validation is **strict on what is present** (type, colour syntax, numeric range → whole document rejected,
+  previous theme kept) and **lenient on absent/unknown keys** (default / ignored: forward compatible).
+- `ThemeTokens` member initialisers duplicate the Glass Dark values as a last-resort fallback; a unit test
+  asserts they equal the JSON, so the two cannot drift apart.
+- The `Theme` singleton is C++ (not a `.qml` singleton) so a hot swap is a single `tokensChanged` signal and the
+  values are typed and unit-testable. QML files `import Pulse.Ui` to reach it.
+- Colours use CSS order `#RRGGBBAA` (alpha last), unlike Qt's `#AARRGGBB`, because skin authors expect CSS.
+- **No drop shadow around the window** (resolves the phase 1.2 TODO): a margin would waste hit area, break
+  maximize/snap geometry and the blur region. Elevation shadows (`shadowColor`, `shadowBlur`, `shadowOffsetY`)
+  are tokens meant for the *inner modules* (step 6).
+- Fonts: tokens only name the families (`Inter`, `JetBrains Mono`); Qt falls back to the system font if absent.
+  The font files are embedded since phase 3.2 (ADR-0017).
+
+## ADR-0009 — i18n: English source strings + `pulse_fr.ts`, runtime switch
+- **Date:** phase 1.3. **Status:** accepted.
+- Source strings are English, so English needs no `.ts`/`.qm` (avoids an always-empty file); French is
+  `resources/translations/pulse_fr.ts`. Adding a language = new `.ts` + entry in `LanguageManager::availableLanguages()`.
+- Language choice is `system | en | fr`; "system" follows `QLocale::uiLanguages()` in order, unsupported → English.
+  The choice is switched live (`QQmlEngine::retranslate()`). Persisted since phase 1.4 (ADR-0010).
+- Translations are compiled by `qt_add_translations` (needs `Qt6LinguistTools`: Fedora `qt6-qttools-devel`)
+  and embedded under `:/i18n`. Plural forms will use `qsTr("%n track(s)", "", n)`.
+
+## ADR-0010 — Preferences: `QSettings` INI behind a typed, validated `Settings` object
+- **Date:** phase 1.4. **Status:** accepted.
+- One module `src/settings/` (`pulse::settings::Settings`, QML singleton in the module `Pulse.Settings`). INI format
+  (human-readable, hand-editable) at `QSettings::UserScope`: `~/.config/PULSE/pulse.ini` (Linux), `%APPDATA%\PULSE\pulse.ini`
+  (Windows). Portable mode (file next to the executable) is left to phase 11.3.
+- Every value is validated on read and on write; missing or malformed → default + warning, never a crash. Validation covers
+  *shape* only (a skin id is a plain identifier, never a path, so it cannot traverse out of the skins directory);
+  existence of a language / skin is checked by the module that uses it.
+- Written immediately (`sync()`) on each change: no "save on exit" step to lose on a crash. A write failure (read-only
+  location) is logged once and the value stays in memory for the session.
+- A file QSettings cannot parse is moved to `pulse.ini.bad` and a fresh file is started, because QSettings otherwise
+  refuses to overwrite it and saving would silently stop forever.
+- The INI section `general` is avoided: QSettings maps it to the root group. A `schemaVersion` key is written to allow
+  future migrations.
+- Wiring stays in the application layer (`main.cpp` + QML bindings); libraries never read the file themselves.
+  `LanguageManager` stays preference-agnostic: `main` restores `settings.language()` and forwards `languageChanged`.
+
+## ADR-0011 — Audio engine: miniaudio device + decoder thread + lock-free ring buffer
+- **Date:** phase 2.1. **Status:** accepted.
+- **Output:** miniaudio (single header, public domain / MIT-0), obtained through `vcpkg.json` (`find_path`, compiled once in
+  `pulse_miniaudio`, without the project warning flags). It talks to PulseAudio/PipeWire-Pulse/ALSA on Linux and WASAPI on
+  Windows. The module `src/audio/` (`pulse_audio`) is **Qt-free**; `src/ui/PlayerController` is the only bridge to QML.
+- **Decoding** sits behind `IDecoder` (always stereo float32 at the device rate). Phase 2.1 uses miniaudio's built-in
+  WAV / FLAC / MP3 decoders; phase 2.2 adds an FFmpeg implementation (Ogg/Opus/AAC/…) behind the same interface.
+- **Threads:** the control (UI) thread calls the engine; one decoder thread per loaded file fills an SPSC ring buffer
+  (~1.4 s); the device callback only reads it, applies volume / balance and never allocates or locks.
+- **Seek protocol:** UI publishes a target and bumps `seekRequested`; the decoder seeks, then asks the callback (the ring's only
+  reader) to discard the buffer and re-base the position; `seekCompleted` is set afterwards. The callback is silent while the two
+  counters differ, and `positionSeconds()` already reports the target. Hence no stale audio and no lock.
+- **Click-free:** play / pause / seek ramp a 10 ms envelope; volume and balance are ramped across each callback buffer.
+  Pausing drops ~10 ms of audio (the fade-out is consumed), which is inaudible.
+- **Device stays open** while a file is loaded (silent when paused / stopped): the callback services seek flushes.
+  Closing it on pause (power saving) is a possible later refinement.
+- **Volume** is linear 0..1; **balance** attenuates only the opposite channel (classic player behaviour). A perceptual volume
+  curve is a UI decision for phase 3.3.
+- Tests use miniaudio's `null` backend (`EngineOptions::useNullBackend`), so CI needs no sound card. Setting
+  `PULSE_TEST_REAL_AUDIO=1` runs the same tests on the real default device.
+- **vcpkg:** presets use `$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake`. No `builtin-baseline` yet: pin it in phase 11.2
+  (reproducible builds) once the packaging workflow exists.
+
+## ADR-0012 — Decoding and tags: FFmpeg (first) + miniaudio (fallback) + TagLib
+- **Date:** phase 2.2. **Status:** accepted (Windows/vcpkg path written but not yet built: validate in 11.2).
+- **Libraries:** FFmpeg (libavformat/libavcodec/libswresample/libavutil) decodes everything; TagLib reads tags and audio
+  properties. Both are LGPL and dynamically linked. **Linux uses the distribution's development packages** (pkg-config:
+  FFmpeg ≥ 6.1, TagLib ≥ 1.13, so Ubuntu 24.04 CI and Fedora both work; no codec is shipped by us), **Windows uses vcpkg**
+  (`vcpkg.json`, `"platform": "windows"`, FFmpeg limited to `avcodec avformat swresample`, no GPL/nonfree). Targets
+  `pulse::ffmpeg` / `pulse::taglib` are defined in `cmake/PulseThirdParty.cmake`.
+- **Fedora/Flatpak check (ADR-0001 follow-up):** Fedora's `libavcodec-free` 8.1 contains the native decoders for Vorbis, Opus,
+  AAC, MP3, FLAC, WMA v2, ALAC, APE, WavPack, so RPM Fusion is not required. Flatpak (KDE runtime + the
+  `org.freedesktop.Platform.ffmpeg-full` extension) is to be verified in phase 11.3.
+- **Order:** `openDecoder()` tries FFmpeg for every file and falls back to miniaudio's WAV/FLAC/MP3 decoders only if FFmpeg
+  cannot open it. Output is always stereo float32 at the device rate (swresample does down/up-mixing and resampling).
+- **Safety of untrusted files:** only regular, non-empty, readable files are opened; FFmpeg is given `file:<path>` with
+  `protocol_whitelist=file`, so a name like `http://…` or a playlist-like container can never start a network request;
+  non-audio streams (cover art, video) are discarded; at most 200 consecutive undecodable packets are tolerated, then the
+  stream ends. The first frame is decoded at open time, so a file with a valid header but no decodable data is refused.
+  Tests cover truncated and bit-flipped files of every format and pass under ASan + UBSan.
+- **Errors:** `LoadError` (`NotFound`, `Unreadable`, `Unsupported`, `NoAudio`, `DeviceUnavailable`) is produced below the UI;
+  `PlayerController` maps it to a translated message.
+- **Seeking:** container timestamps are unreliable right after a seek for some formats (Ogg, ASF), so positions are measured
+  relative to the first frame decoded sequentially and the surplus after the seek point is dropped. Mid-file seeks are accurate
+  to ≈ 25 ms (Ogg) / ≈ 60 ms (WMA), exact for FLAC/MP3/Opus/AAC-in-test. **Seeking to 0 reopens the file**, which is exact and
+  identical to a first playback (stop, repeat).
+- **Known imprecision (settled in 2.3, see ADR-0013):** start/end padding is left to FFmpeg, except for MP4/M4A (end cut at
+  the declared length) and Opus (announced duration without the pre-skip).
+- **Tags:** `pulse_metadata` is a separate Qt-free module (the library scanner, step 8, reuses it). Audio properties use TagLib's
+  `Fast` read style (header/Xing based). Album artist and disc number come from the normalised property map (`ALBUMARTIST`,
+  `DISCNUMBER`); a leading integer is parsed from values like `3/12`.
+
+## ADR-0013 — Play queue and gapless playback
+- **Date:** phase 2.3. **Status:** accepted.
+- **Queue = pure logic, separate from audio.** `pulse_playback` / `PlayQueue` (Qt-free) works on indices of a list owned by the
+  caller: a playing order (identity or random permutation), a cursor, repeat off/all/one. Natural end vs. user "next" differ
+  only for repeat-one. Shuffle plays each track once per cycle, "previous" walks back through the order, a new cycle never
+  starts with the track that ended the previous one. `peekNext` never changes the outcome of `next`. `advanceTo` follows a
+  track the engine is already committed to without losing the history (`select` starts a new cycle instead).
+- **Who prepares what.** `PlayerController` owns the list and the queue; after every change that could alter "what follows"
+  (track change, shuffle/repeat, enqueue, seek, stop) it calls `AudioEngine::prepareNext`. Opening the next file happens on the
+  UI thread (a few ms, while ≥ 1 s of audio is buffered) so that errors are known synchronously.
+- **Gapless in the engine** (details in ARCHITECTURE §5): same ring buffer, `TrackBoundary` markers consumed by the callback,
+  `currentSerial` to tell the controller which track is heard. Decoded-ahead means the engine may commit to the next track up to
+  ~1.4 s before it is heard; the protocol makes every later command (seek, stop, replace) well defined in that window.
+- **Why wait before ending (`kSealMs` = 50 ms).** Deciding "nothing follows" as soon as the decoder reaches the end of the file
+  made every track shorter than the ring non-gapless (found by the first tests). Waiting until the ring is nearly drained costs
+  nothing and also lets a paused player keep its options open.
+- **Padding / trimming.** FFmpeg already trims what the container declares: MP3 (LAME/Xing), Opus (pre-skip, end granule), FLAC
+  and Vorbis come out exact; the decoded frame counts of our fixtures equal those of the `ffmpeg` CLI. Two corrections only:
+  MP4/M4A is cut at the container's declared length (FFmpeg leaves the end padding, +21 ms in the fixture), and the announced
+  Opus duration excludes the pre-skip. We do **not** cap other formats: their duration can be an estimate (MP3 without a
+  header) and capping would cut real audio. Vorbis (−3 ms) and WMA (−25 ms) are short in the files themselves.
+  *Not verified on real iTunes/Apple-encoded files (no sample available).*
+- **Unplayable tracks.** Moving forward (next / end of track) skips files that cannot be opened (each failure is logged and the
+  last one shown), at most one pass over the queue; if nothing is playable the queue and playback stay as they were.
+- **Not done here:** crossfade (optional in the product vision, no phase assigned yet; it would need a second decoder mixed in
+  the callback), "play next" insertion into the queue (playlist, step 5), persistence of shuffle / repeat (5.3). (Output-device
+  change while playing: done in 2.4, ADR-0014.)
+
+## ADR-0014 — Output device selection and live switching
+- **Date:** phase 2.4. **Status:** accepted.
+- **Device ids are text, compared never parsed.** miniaudio's `ma_device_id` is an opaque, backend-specific union. We publish
+  it as `"<backend>:<hex of its bytes without trailing zeros>"` (`pulse:616c73…`, `wasapi:…`, `null:`). That string is what the
+  preferences store (`audio/outputDevice`, empty = system default). To open a device the engine enumerates, finds the entry whose
+  text equals the requested id and uses *that* entry's `ma_device_id`: a hand-edited preference can never reach a backend as raw
+  bytes, and an id saved under another backend (profile copied between machines) simply matches nothing. Names are display-only
+  (not unique, change with the language of the sound server). Verified on PipeWire/PulseAudio: ids are stable across calls.
+- **A missing device is not an error and not forgotten.** At start-up, if the saved device cannot be opened the engine plays on
+  the system default (`outputFallback()`), and `main` does *not* overwrite the preference: the DAC is used again as soon as it is
+  back. Only an explicit choice is persisted — the controller has a dedicated `outputDeviceChosen` signal for that, distinct from
+  `outputDeviceChanged` (which also fires for automatic fallbacks).
+- **Switching = suspend, reopen the device, resume.** The new device may run at another sample rate, and decoders resample to the
+  device rate at open time, so the pipeline is rebuilt rather than patched: (1) close the old device (no callback runs from now
+  on), (2) join the decoder thread and note *the track being heard* (`currentSerial`; inside the ≤ 1.4 s window where the decoder
+  is already on the successor that is the *previous* decoder) with its position and play state, (3) open and start the new
+  device, (4) reopen that file at the new rate under the **same serial**, seek to the position (the normal seek protocol), restore
+  the state. The controller's bookkeeping (`m_here`) therefore stays valid; the prepared next track is dropped with the old
+  pipeline and the controller prepares it again. Audible effect: one short interruption (tens of ms to a few hundred).
+- **Failure leaves music playing.** If the requested device cannot be opened the previous one (else the system default) is
+  reopened and playback resumes; `DeviceResult::ok` is false. If the file cannot be reopened on the new device (deleted meanwhile)
+  the device switch still succeeds with `mediaLost`; the controller then reloads through the normal path, which reports the real
+  reason. If no device can be opened at all the engine is "not ready" until a later `setOutputDevice` succeeds.
+- **Sequential, not make-before-break.** Opening the new device while the old one still runs would avoid the gap but fails on
+  backends that cannot open two streams on one device (ALSA `hw:` without dmix), and the sample rate is only known after opening.
+  The gap is accepted.
+- **Lost device.** `outputLost()` is a poll of `ma_device_get_state` (no notification callback, no extra shared state); the
+  controller checks it in `refresh()` — i.e. at 30 Hz while playing — and answers with `setOutputDevice("")`, at most once per 2 s
+  so that a dying device cannot cause a busy loop. **Not verified with a real unplug** (no way to do it in this environment).
+- **Testing.** The null backend lists one device and runs at a fixed rate, so enumeration, start-up fallback, switching while
+  playing/paused/stopped, rollback, garbage ids and `mediaLost` are tested on it (`test_outputdevice`). The rate-dependent part is
+  tested on a manual engine (`changeManualSampleRate` = the same suspend/resume without a device), sample-checking that the
+  resumed output is the same ramp from the same position, including the join window. `PULSE_TEST_REAL_AUDIO=1` additionally
+  enumerates and switches across the machine's real outputs.
+
+
+## ADR-0015 — Spectrum analysis stream
+- **Date:** phase 2.5. **Status:** accepted.
+- **KissFFT** (BSD-3-Clause, vcpkg, float build) rather than a hand-written FFT or FFTW (GPL): small, portable, already chosen
+  in phase 0.3. Real FFT, `fftSize` 256–16384 (default 2048 = 43 ms at 48 kHz).
+- **Tap before the gains, after the decoder.** The spectrum must not move when the user turns the volume or the balance, and
+  must show the EQ once it exists (4.1 inserts its biquads before the tap). The pause / seek fade envelope is not seen either;
+  the pause is instead handled by feeding silence once the tap runs dry (the bars then fall at the configured speed).
+- **A dedicated thread, not the UI thread.** The FFT itself is cheap (≈ 8 µs per 2048-point step with 64 bars, i.e. < 0.1 % of
+  a core at 100 steps/s) but the sample copying, windowing and dB conversion should never compete with QML rendering, and the
+  architecture asked for a separate analysis stage. The UI only copies ~600 floats under a mutex per frame; the mutex is never
+  taken by the audio callback.
+- **Nothing runs unless shown.** The tap is off, the thread asleep and the QML timer stopped until a view sets
+  `Spectrum.enabled` *and* the sound plays (or the bars are still falling). This is what makes a minimised window cost ~0 %.
+- **Configurable, not yet persisted.** FFT size, bar count, frequency range and smoothing are properties; bar count / range
+  belong to the skin (3.4, 7.x) and the rest to the options dialog, so persistence comes with them. Values are sanitized, never
+  rejected (power of two, ranges, NaN → defaults).
+- **Peak-hold and gradients are drawing concerns (3.4).** The data layer provides instant rise and a configurable fall only.
+- **Known limits.** The tap is taken at the callback, i.e. the output-device latency (tens of ms) ahead of what is heard;
+  not compensated. After a device switch, at most one old-rate window can show up for a moment (the tap is cleared as soon as
+  the analysis thread sees the new rate). A mono mix feeds the FFT: no per-channel spectrum or stereo scope yet.
+
+
+## ADR-0016 — Icons and the player module layout
+- **Date:** phase 3.1. **Status:** accepted.
+- **Lucide** (ISC; `minus`, `square`, `x` derive from Feather, MIT — both texts are in `resources/icons/lucide/LICENSE`) rather
+  than Phosphor: one consistent 2 px stroke style, plain SVG files, and the ones we need are tiny. Files are copied **unmodified**
+  from release 1.70.0 into `resources/icons/lucide/` (adding an icon = dropping its `.svg` there; CMake globs the folder).
+- **Tinting by an image provider, not by shaders.** Lucide strokes with `currentColor`. `IconProvider` (`image://pulse-icons/
+  <name>?color=<rrggbb>`) substitutes the colour in the SVG text and rasterises it at the requested size × device-pixel ratio:
+  sharp on HiDPI, any theme colour from one file, and testable without a window (`renderIcon`). The alternative, `MultiEffect`
+  colourisation of a white bitmap, needs a GPU effect per icon and cannot be unit-tested. A skin may later ship its own SVGs
+  the same way. The provider accepts only `[a-z0-9-]+` names, so a skin- or user-supplied string can never walk out of the folder.
+- **No link to Qt6Svg.** The SVG is decoded by `QImageReader` through Qt's `qsvg` image-format plugin (loaded at run time),
+  so no `-devel` package is needed to build. The plugin **must be deployed** with the app (Windows: `windeployqt` does it;
+  Flatpak/RPM: `qt6-qtsvg` dependency — to record in 11.3). `test_iconprovider` fails if it is missing.
+- **One `IconButton` for the title bar and the player**, replacing `WindowButton` (glyphs drawn with rectangles): hover / pressed /
+  focus ring / "on" state / disabled look in one place. Icon-only buttons carry an `Accessible.name`; visual tooltips come with
+  the menus (3.5).
+- **The player module is a fixed three-zone layout** (display · seek · controls) whose zones have their final size from 3.1,
+  so 3.2-3.4 fill them without moving anything. Buttons are Previous / Play / Pause / Stop / Next / Eject + Shuffle / Repeat
+  toggles. *Play* and *Pause* are separate, as in Winamp; *Pause* toggles (pause / resume). Each reflects the engine state
+  (accent colour = Play while playing, Pause while paused). Buttons are disabled when they could do nothing (no queue, no next).
+- **EQ / PL / ML toggles are not in 3.1**: they open modules that do not exist yet (4.2, 5.1, 8.3, managed by 6.1); a button
+  that does nothing would be a misleading placeholder.
+
+
+## ADR-0017 — Player display, bundled fonts
+- **Date:** phase 3.2. **Status:** accepted.
+- **Fonts are embedded, not installed.** Inter 4.1 (Regular, SemiBold) and JetBrains Mono 2.304 (Medium, Bold), both **SIL OFL 1.1**,
+  which allows bundling and embedding in an application provided the licence text travels with the fonts and the fonts are not
+  sold on their own: each family's `OFL.txt` sits next to its files in `resources/fonts/`. Static instances rather than the variable
+  fonts (≈ 0.4 MB each, no variable-axis surprises across Qt versions / platforms). They are registered by `registerBundledFonts()`
+  right after the `QGuiApplication` is created, so the tokens' family names resolve identically on Windows and Linux. Only the
+  weights the UI uses are shipped; adding one = dropping the `.ttf` in `resources/fonts/<family>/` (CMake globs the folder).
+- **JetBrains Mono for the clock**: monospaced digits, so the counter never jitters (`test_fonts` checks equal advances). The clock shrinks (`HorizontalFit`) for `1:02:03` rather than growing the module.
+- **Clock rules (`DisplayFormat::clock`).** Elapsed time is *truncated* (never ahead of the sound), remaining time is *rounded up*
+  (a 3:24.4 track starts at `-03:25` and ends on `-00:00`), minutes are always two digits, hours appear only from 1 h, and an unknown
+  length shows `--:--` in remaining mode. Bad input (NaN, negative, infinite) never breaks the text.
+- **Elapsed / remaining is a persisted preference** (`display/showRemainingTime`), toggled by clicking the clock (also Enter / Space
+  when focused — it is a real button for accessibility), as in Winamp.
+- **Marquee only when needed, only while playing.** A title that fits does not move. A longer one scrolls with a pause at the start of
+  each lap, and the animation is *paused* (not just hidden) when the player is not playing or the window is minimised: the
+  "≈ 0 % when paused / minimised" requirement.
+- **Numbers in C++, words in QML.** Locale-independent number formatting (`44.1`, always a dot) is unit-tested in `DisplayFormat`;
+  `kbps` / `Mono` / `Stereo` stay `qsTr` strings so they follow the language switch.
+
+## ADR-0018 — Sliders: seek, volume, balance
+- **Date:** phase 3.3. **Status:** accepted.
+- **One component, `PulseSlider`**, for the three sliders: a stateless view (`value` is bound by the parent) that *reports* what the
+  user does through `moved` (every change) and `committed` (the gesture is over). Pointer (press / drag, followed outside the bar),
+  keyboard (arrows, PageUp/Down, Home/End), wheel (volume / balance only), double-click reset and screen-reader increase /
+  decrease actions are in one place. Plain Qt Quick, no Qt Quick Controls (not otherwise used; the look comes from the theme tokens).
+- **Seek on release.** The seek bar acts on `committed`: a seek per mouse move would flush the decoder dozens of times a second.
+  While the handle is held, the clock previews the target time (`DigitalClock.position`). Keys seek at once (±5 s, PageUp/Down ±30 s).
+  The wheel is ignored over the seek bar so that a stray scroll never jumps in the track.
+- **Volume curve: gain = knob².** Closes the question left open by ADR-0011. A linear knob puts nearly all the audible change in its
+  first tenth; the square (0.5 → −12 dB, 0.1 → −40 dB, 0 → silence) makes equal steps sound roughly equal, costs nothing in the audio
+  callback (the mapping is in `PlayerController::gainForVolume`, the engine still takes a linear gain) and is unit-tested. The *knob*
+  position is what `PlayerController.volume` exposes and what is persisted, so a future curve change does not need a settings migration
+  as long as the knob keeps its meaning.
+- **Balance** keeps the engine's behaviour (only the opposite channel is attenuated). The slider snaps to the centre within 3 % of the
+  span, a double-click resets it to 0 and the filled part of the track starts at the middle.
+- **Layout: a row of its own.** Volume and balance do not fit beside the transport buttons at the minimum window width (360 px), so the
+  module is display · seek · *levels* · transport. Values are read out as text (`80%`, `C` / `L 25` / `R 25`) so that the two sliders
+  are not told apart by position alone.
+- **Persistence** (`audio/volume`, `audio/balance`; default volume 0.8, balance 0). Restored at start-up in `main`, written through
+  `Settings`, which holds the two values in memory and writes the file **400 ms after the last change** (and at exit). Writing at every
+  step of a drag was rejected, and `QSettings` cannot be left to defer it: it syncs by itself after each `setValue`. Out-of-range numbers
+  from a hand-edited file are clamped; anything not a number falls back to the default.
+- **Tests:** unit tests for the curve, the settings (clamping, deferral, hand-edited file) and — new — a `qmltestrunner` suite for
+  `PulseSlider` (`tests/qml`, stub `Pulse.Ui`; skipped with a notice if the runner is not installed).
+
+## ADR-0019 — Spectrum display
+- **Date:** phase 3.4. **Status:** accepted.
+- **One scene-graph node, per-vertex colours — not a `Repeater` of rectangles, not a shader.** `SpectrumView` (C++ `QQuickItem`) fills one
+  `QSGGeometryNode` with `QSGVertexColorMaterial`: bars, gradient and peak caps in a single draw call, no texture, no off-screen pass, no
+  `qsb` shader to compile (which would add `qt6-qtshadertools` to the build). Geometry is built by pure functions (`SpectrumGeometry`:
+  `buildBars`, `buildScope`, `PeakHold`) that know nothing of Qt Quick, so bar edges, gradient, caps and limits are unit-tested.
+- **The gradient belongs to the display, not to the bar** (as on Winamp): a quiet bar is all `spectrumStart`, a loud one runs up to
+  `spectrumEnd` (the two skin tokens that existed since 1.3). Bar edges are rounded to device pixels, so widths stay constant and sharp
+  while they move; a silent bar keeps a 1 px baseline so that the display never looks broken at rest.
+- **Peak-hold caps** (drawing concern, ADR-0015): a cap jumps with its bar, stays 0.4 s, then falls with gravity until it meets the bar.
+  They advance with the render loop's own frame times (no timer); a frame is requested only while data changes or a cap still falls, so a
+  stopped player is idle. Frame time is capped (a window hidden for an hour does not drop the caps in one go).
+- **Oscilloscope** is the same feed's waveform as a 1.5 px ribbon (colour: centre → extremes), reduced to one point per pixel column keeping the
+  loudest sample of each group, so a spike is never lost.
+- **Modes: bars → oscilloscope → off**, advanced by a click (or Enter / Space) on the visualization, as in Winamp; persisted as
+  `display/visualization` (0 / 1 / 2). *Off* really switches the analysis off (`Spectrum.enabled`), as does a hidden or minimised window.
+- **The view reads its `source` in C++** (`source: Spectrum`) when it paints, instead of QML binding `bands` and `waveform`: no per-frame
+  binding evaluation or list conversion on the UI thread. The plain `bands` / `waveform` properties remain for tests.
+- **Layout:** the display grows from 76 to 100 px to give the spectrum ≈ 40 px under the title and info lines; the window stays 520 × 600.
+- **Not done on purpose:** per-channel (stereo) spectra and scope — the feed is a mono mix (ADR-0015); bar count / range / peak behaviour
+  as user options — they come with the skin (7.x) and the options dialog.
+
+## ADR-0020 — Menus, shortcuts and the action layer
+- **Date:** phase 3.5. **Status:** accepted.
+- **One definition per command.** `PlayerActions` (an invisible `Item`) holds every command as a `PulseAction` (a Qt Quick Controls `Action`
+  that also prints its shortcut and has a state-free `label`). The menus, the window-wide shortcuts, the tooltips and the shortcut help
+  dialog all read these actions, so a label, a key or an "enabled" rule exists once. What only the window can do (file dialogs, quit,
+  minimise…) is a signal that `Main.qml` answers. The help dialog is *generated* from the actions: it cannot go stale.
+- **Qt Quick Controls "Basic", themed by us — not the platform style, not native menus.** Imported explicitly (`QtQuick.Controls.Basic`), so
+  the look never depends on the desktop's Controls style, and menus are in-window popups drawn from the theme tokens (glass-dark on every
+  platform; native menus would ignore the skin and Wayland/frameless windows make them unreliable). Cost: the plugin must be deployed
+  with the app (`windeployqt` finds it; RPM/Flatpak: `qt6-qtdeclarative`, to record in 11.3).
+- **A menu bar of its own row, under the title bar.** In French the five titles need ≈ 310 px, the title bar's buttons ≈ 130 px, the narrowest
+  window is 360 px: they cannot share a line. The row also gives hover-switching between menus and Alt+letter mnemonics for free (`MenuBar`).
+  It costs 26 px of height (the window stays 520 × 600).
+- **Winamp's keys where there is one:** `Z X C V B` previous / play / pause / stop / next, `S` shuffle, `R` repeat (cycles off → all → one),
+  `←` `→` seek 5 s, `↑` `↓` volume 5 %, plus `M` mute, `Ctrl+O` open, `Ctrl+Shift+O` add, `Ctrl+T` remaining time, `Ctrl+M` minimise,
+  `F11` maximise, `F1` shortcuts, `Ctrl+Q` quit. Media keys and system-wide shortcuts are 10.4.
+- **Shortcuts versus focused widgets.** A `Shortcut` wins over `Keys.onPressed`, so the arrows would seek *instead of* moving a focused
+  slider. `PulseSlider` accepts `Keys.onShortcutOverride` for the keys it uses: a focused slider keeps its keys, everywhere else they are
+  the shortcuts. While a menu or dialog is open the bare-key actions are disabled (`suspended`): arrow navigation in a menu must not seek.
+  Both are covered by `tst_playeractions.qml`.
+- **Mute is a controller state, not a volume of 0.** `PlayerController.muted` sends gain 0 to the engine and leaves the knob alone; moving
+  the knob while muted is remembered and heard on unmute. Not persisted: the application always starts audible. The volume read-out says "Mute".
+- **Radio entries are not `checkable`.** Language / audio output / visualization show their state from a binding (`marked`); a `checkable`
+  item flips its own `checked` on click, behind the binding's back, and would disagree with the model if the change were refused.
+- **Dropped on purpose:** "Always on top" (KWin on Wayland ignores the hint; changing window flags at run time recreates the window and would
+  lose the blur) and the show / hide entries of EQ / playlist / library (no such modules yet: a dead item would mislead — `TODO(phase 6.1)`).
+
+## ADR-0021 — Equaliser DSP
+- **Date:** phase 4.1. **Status:** accepted.
+- **Ten RBJ peaking biquads in series + a preamp**, centres 60 / 170 / 310 / 600 / 1k / 3k / 6k / 12k / 14k / 16k Hz (the layout of the
+  brief). Own code, no library: ~200 lines, Qt-free, and the response is also needed analytically for the curve of 4.2.
+- **Q follows the band spacing, not one value.** Each band is as wide as the distance to its neighbours (half the octaves between the bands
+  on both sides; the end bands use their one neighbour): Q 0.9 → 7. With a single Q (1.41, one octave) the closely-spaced top bands
+  (12 / 14 / 16 kHz) stack to +26 dB when raised by 12 dB; with spacing-derived Q the worst case "everything at +12" is ≈ +21 dB
+  (near 620 Hz) and top-three ≈ +18 dB. Side effect: the 14 and 16 kHz bands are narrow (0.2 oct). Regression-tested.
+- **Placement: right after the ring read, before the analysis tap, volume and balance.** The display must show the equalised sound (ADR-0015)
+  and the knob must not change the equalisation. Preamp first, then the bands, so a boost can be pre-compensated.
+- **Smoothness over speed.** Gain changes are ramped at 400 dB/s (12 dB in 30 ms) with coefficients refreshed every 32 frames; on/off is a
+  20 ms cross-fade between processed and untouched signal. Dragging a slider or loading a preset therefore does not click, and "off" is
+  bit-exact. Cost ≈ 0.55 % of a core with ten bands running.
+- **Double precision state and coefficients** (TDF2): the 60 Hz band at 48 kHz is where single-precision biquads get noisy. A NaN/inf in the
+  input clears the state instead of poisoning the filters for good; denormals are flushed.
+- **Cross-thread transfer by atomics + version, no lock** (like the rest of the engine, ADR-0011). A read torn across a version bump is
+  corrected at the next one. The sample rate travels the same way, so the device-open path need not stop the callback.
+- **±20 dB engine limit, ±12 dB default UI range** (brief: "−12/+12, or ±20 configurable"). The engine clamps, never rejects.
+- **Not done on purpose:** no limiter / clipping protection (the preamp is the tool; AUTO/limiter decided in 4.2–4.3), no persistence and
+  no controller/QML API (4.2 owns the UI and its settings), no linear-phase mode.
+
+## ADR-0022 — Equaliser UI: AUTO, curve, layout, persistence
+- **Date:** phase 4.2. **Status:** accepted.
+- **AUTO = automatic preamp, not Winamp's per-track preset.** Winamp's AUTO loads a preset by file / genre; that needs presets (4.3) and a
+  library (step 8), and leaves the clipping problem noted in 4.1 open. Here AUTO sets the preamp to minus the loudest boost of the bands
+  (`EqualizerController::peakBoostDb`, searched on 400 log-spaced points, 20 Hz - 20 kHz), so a sine at the worst frequency leaves no louder than it
+  came in. The preamp slider is then disabled and shows the computed value; the user's own preamp is kept and comes back when AUTO is off.
+  Not a limiter (broadband peaks can still exceed it) and bounded by the engine's -20 dB: all ten bands at +12 dB (+21 dB) are 1 dB short.
+  The per-track meaning can be added next to it with the presets (4.3) if wanted.
+- **The curve is the bands' response without the preamp, laid out like the sliders.** Drawn from `Equalizer::responseDb` (the audio path's own
+  coefficients). Preamp left out: with it (tried first) the curve slid away from the handles by the preamp, and with AUTO it was crushed against
+  the bottom. X is *slider space*, not a frequency axis: the sliders are evenly spaced while their centres (60 ... 16k) are not, so each sample is
+  placed by the log-frequency step of its segment (`EqualizerController.curve`, 8 samples per band, -0.5 to 9.5 band columns). The curve then
+  passes where the handles are. It sits behind the sliders (same dB scale), which saves a strip of height. Qt Quick Shapes, curve renderer
+  (anti-aliased), no Canvas.
+- **Controller keeps the user's doubles.** The engine takes floats; reading 3.1 dB back from them gives 3.0999999. `EqualizerController` stores
+  gains as doubles rounded to 0.1 dB (and limited to +/-12, `rangeDb`), and converts once when it sends them to the engine.
+- **`changed()` is the one signal to persist from; `restore()` sets everything with one engine message** (start-up). `main` copies between the
+  controller and `Settings::EqualizerState` - `pulse_ui` does not link `pulse_settings`, and `Settings` does not know the engine.
+- **Persistence:** `equalizer/enabled`, `auto`, `preamp`, `band0` ... `band9` (one key each, readable by hand) written once a drag settles (the
+  timer of the volume), one disk write for the thirteen. Bad values fall back individually; the stored range is the engine's +/-20, so a later
+  wider UI range needs no migration. `equalizer/visible` (module shown, default yes) is written immediately.
+- **PulseSlider gets `vertical`** instead of a second component: same keys, wheel, snap, reset and screen-reader behaviour for free (the
+  vertical keys are the same arrows: up / right raise). Value grows upwards.
+- **Module placement for now:** stacked under the player, a toggle in the player (button + View ▸ Equalizer + Alt+G, Winamp's key); the window is
+  taller by the module's height while it is shown. All of this is replaced by the module manager of 6.1-6.3 (`TODO(phase 6.1)`).
+- **Sliders stay live while the equaliser is off** (the gains are kept for switching on again); the picture is dimmed instead. 0.5 dB by key
+  and wheel, 3 dB by page, double-click resets a slider to 0, a drag snaps to 0 within 0.7 dB.
+- **Not done on purpose:** PRESETS button (done in 4.3, ADR-0023), a configurable +/-20 range (no options dialog yet; the
+  engine already allows it), shade / detach (6.x), an animation when the module appears.
+
+## ADR-0023 — Equaliser presets: built-in and user
+- **Date:** phase 4.3. **Status:** accepted.
+- **A preset is a preamp and ten gains under a name, nothing more.** ON and AUTO belong to the user, not to a preset: loading "Rock" keeps
+  AUTO as it was (so AUTO computes the headroom of the preset's own bands). The preamp saved is the user's, never AUTO's computed one.
+- **Choosing a preset switches the equaliser on.** Picking "Rock" and hearing nothing because ON was off would read as a bug; a preset is a
+  request to hear it. (Winamp leaves ON alone; this is the one place we differ on purpose.) "Flat" does it too.
+- **Twelve built-in presets, written for PULSE** (Flat, Rock, Pop, Jazz, Classical, Dance, Hip-Hop, Acoustic, Bass boost, Treble boost, Vocal,
+  Loudness), not copied from another player's table. Moderate on purpose: at most +8 dB, top bands (12-16 kHz) at most +6 because they add up
+  (ADR-0021). Tested: each fits the +/-12 sliders and AUTO has room (preamp within -12 dB). **The values were chosen on paper and measured,
+  not judged by ear.** Edit `kBuiltIn` in `src/settings/EqualizerPresets.cpp` to taste.
+- **Built-in presets have a stable id; their names live in QML.** `EqualizerController` only knows `"rock"`; `EqualizerModule.qml` maps ids to
+  `qsTr` names, so a language change retranslates them like the rest of the interface (the project rule: words stay in QML). A test checks
+  that every id has a name.
+- **User presets: one JSON file next to the preferences** (`eq-presets.json`, `{version, presets:[{name, preamp, bands[10]}]}`), not keys in
+  `pulse.ini`: a list of named items with free-form names is awkward in INI, and the file is easy to read, edit by hand, copy or share.
+  `UserPresetStore` (`src/settings/`, Qt Core only) writes it whole through `QSaveFile` (atomic) at each change; a handful of presets, changed
+  by hand, so no debounce. Never trusted: a malformed entry is dropped, a corrupt file becomes `*.bad` and the list starts empty (same policy as
+  `pulse.ini`). Names are cleaned (whitespace collapsed, control characters dropped, 40 characters, no half surrogate pair), unique ignoring
+  case (saving over "my rock" replaces "My Rock" under the new spelling), at most 200. A failed write rolls the list back and says so.
+- **Built-in and user names live in separate lists**, so a user preset may be called "Rock" (no reserved-name rules, which would need the
+  translated names in C++).
+- **The preset in use is deduced, not stored.** `currentBuiltInPreset` / `currentUserPreset` say which preset the gains equal right now (to
+  0.1 dB); touch a slider and it becomes "Custom". It is not persisted: it follows from the gains. The last preset applied or saved wins
+  when several are identical, so saving "My rock" straight after "Rock" shows "My rock".
+- **UI:** PRESETS button -> menu (built-ins, then *My presets*, *Save current as...* -> dialog, *Delete preset*). The read-out moved to its
+  own line below the buttons (it showed "Pres..." in French at the minimum width) and now says "Preset: X" / "Preset: Custom" at rest (the
+  "double-click to reset" hint is gone). While the menu or the dialog is open the window's bare-key shortcuts are suspended (typing a name
+  must not skip tracks).
+- **Not done on purpose:** per-track presets / Winamp's AUTO (needs the library, step 8), import / export of presets or `.eqf` files, renaming
+  (save under the new name and delete the old), a confirmation before deleting, a preset menu in the main menu bar, presets above +/-12 dB
+  (a hand-edited file may hold up to +/-20; the interface clamps them to +/-12 when applied).
+
+## ADR-0024 — Playlist module (5.1): who owns the list, editing the queue, selection, drag and drop
+- **Date:** phase 5.1. **Status:** accepted.
+- **The list stays in `PlayerController`** (`QStringList m_tracks` next to the `PlayQueue`): the controller already keeps the engine's prepared
+  next track, the serials of the track being heard and the playing order in step with the list, and every edit has to update all of that in one
+  place. A separate `src/playlist/` library that owned the list would have to be told about each change by the controller anyway. `src/playlist/`
+  is therefore *not* created in 5.1; it comes back with 5.3 only if the M3U/PLS import-export wants a Qt-free home.
+- **The view-model is `PlaylistModel`** (`src/ui/`, QML singleton **`Playlist`**, `QML_NAMED_ELEMENT(Playlist)` — with `QML_ELEMENT` it would be
+  exposed as `PlaylistModel` and the QML would silently not find `Playlist`). It holds no paths: it follows the controller through four
+  signals (`tracksReset`, `tracksInserted`, `tracksRemoved`, `tracksReordered`, raised *before* `queueChanged`), adds the **selection** (a flag
+  per row, so it follows its rows through removals, insertions and moves with no bookkeeping in the view) and the tags of the rows that are
+  displayed (read the first time `data()` asks, then cached; see the known problems).
+- **Two primitives edit the queue, nothing else:** `removeTracks(rows)` and `reorderTracks(permutation)` (`permutation[newRow] = oldRow`). A
+  single drag, a multi-row drag and, in 5.3, a sort are all one permutation. `PlayQueue::remove` / `reorder` renumber the playing order
+  (shuffle included: the order is *relabelled*, not rebuilt, so the history and what comes next are kept).
+- **Removing the loaded track does not stop it.** It plays on until it ends or is stopped (what Winamp, foobar2000 and VLC do); the queue
+  remembers *where* it was (`PlayQueue::currentRemoved()`: the cursor stands on the track that slid into its place), so "next" and the end of
+  the track lead to what followed it, and "previous" to what preceded it. `currentIndex` is -1 meanwhile and no row is highlighted. The tracks
+  the engine has prepared or remembers are kept as `TrackRef`s with `index = -1` and their path (also covers the last 1.4 s of a track,
+  when the engine is already committed to a successor that was then removed). Toggling shuffle while such a track plays forgets the place
+  (the next track is then the first of the new order): accepted.
+- **Selection model:** click selects one, Ctrl+click toggles, Shift+click selects the range from the last plain / Ctrl click (Ctrl+Shift adds it),
+  Ctrl+A, Esc, arrows / Home / End / PgUp / PgDn (Shift extends), Enter plays, Delete removes, double-click plays. The keys the list uses
+  (including the arrows, which are also the window's volume shortcuts) are claimed while it has the focus (`Keys.onShortcutOverride`).
+- **Drag and drop is handled by the list, not by the rows:** one `DragHandler` + `TapHandler`s on the `ListView`, with `interactive: false`
+  (a pointer drag moves rows; the wheel — a `WheelHandler` — and the scroll bar scroll). Handlers inside a delegate would be destroyed when the
+  row scrolls out of view during a drag. Pressing a row that is not selected drags that row alone; the selected rows keep their order at the
+  drop point; the slot is the line nearest to the pointer; the list scrolls by itself near its top/bottom edge.
+- **`TapHandler` does not report the modifiers** of a click and `doubleTapped` never fired under the test runner, so there is one `TapHandler`
+  per Ctrl/Shift combination (`acceptedModifiers`) and the double-click is timed in QML with `Qt.styleHints.mouseDoubleClickInterval`.
+- **The playlist is a stacked module** like the equaliser: `Settings.playlistVisible` (`playlist/visible`, shown by default), View ▸ Playlist,
+  Alt+E (Winamp's), a button next to the equaliser's; the window grows by its height. TODO(phase 6.1): the module manager takes this over.
+- **Plurals:** "1 track" / "%1 tracks" as two plain strings, not Qt's `%n`: the source language (English) has no catalogue to resolve `(s)`.
+- **Not done on purpose (5.2 / 5.3 / later):** adding files, drops from the system, the command line (5.2); M3U/PLS, sort, total time,
+  persistence of the list, shuffle/repeat persistence (5.3); context menu; undo; moving rows with the keyboard (Alt+arrows); a "missing file"
+  mark; the album/artist columns (library, step 8).
+
+## ADR-0025 — Adding files and folders (5.2): one expansion routine, three doors
+- **Date:** phase 5.2. **Status:** accepted.
+- **`src/playlist/` exists after all** (ADR-0024 left it for 5.3): `pulse_playlist`, Qt Core only, holds `expandPaths` (files and folders →
+  an ordered list of files), `hasAudioExtension` and `urlsFromArguments`. It is testable without the audio engine or QML and 5.3's M3U/PLS
+  joins it. The *queue* stays in `PlayerController` (ADR-0024).
+- **Three doors, one routine.** The file dialogs, a drop from the file manager and the command line all end in
+  `PlayerController::openMedia(urls)` (replace the queue, play the first) or `addMedia(urls)` (append; an idle player — nothing loaded —
+  starts with the first track added, otherwise what plays is left alone). Both expand folders with `expandPaths`.
+- **Folder order:** the files of a folder first, then its sub-folders one after the other, each level in natural, case-insensitive order
+  (`QCollator`, numeric mode: "2" before "10"). Chosen over interleaving files and folders by name: `Artist/` with loose files and `Album`
+  folders reads the way people lay music out. Hidden entries are skipped; symbolic links are followed (a `~/Music/link` to another disk is
+  common) with a set of canonical folder paths guarding against loops; limits: 20 000 files, 32 levels (`ScanLimits`), after which the
+  scan stops and `errorString` says so (a dropped `/` must not freeze the window for good).
+- **Explicit files are respected, drops are filtered.** A file the user names (dialog, command line) is queued whatever its extension — the
+  decoder has the last word, and FFmpeg reads more than our list. A *drop* (`audioOnly = true`) leaves out files without an audio extension
+  (covers, `.txt`), because a drag from a folder view carries everything that was selected. Folders are always filtered by extension.
+- **Not local = not opened:** non-`file:` URLs are ignored (`No audio file was found…`); streams are not in the plan.
+- **The scan runs on the UI thread.** Fine for a folder of a few thousand files on a local disk; a huge or network folder blocks the window for
+  the length of the scan (no tag is read during it: tags stay lazy, ADR-0024). Moving it to a worker comes with the library scanner (8.x).
+- **UI:** the playlist header has an *Add* button with a two-entry menu (Files…, Folder…); `PlaylistModule` only emits
+  `addFilesRequested` / `addFolderRequested`, `Main.qml` owns the dialogs (same split as `PlayerModule.openRequested`). File menu: Open files…
+  (Ctrl+O), Add files… (Ctrl+Shift+O), Open folder… (Ctrl+Shift+F), Add folder… (Ctrl+Shift+D). `MediaDropArea` covers the window and shows a
+  frame while a drag with URLs is over it; a drop **appends** (it never replaces what the user has built).
+- **Command line:** `pulse [files…]` — relative paths from the current directory, `file:` URLs accepted, folders expanded, playback starts.
+  There is no `--enqueue`: with no single-instance mechanism yet a second launch is a second window. `TODO(phase 10.4)`: the second launch hands
+  its arguments to the running instance.
+- **Not done on purpose:** dropping *at a position* in the list (a drop always appends), dropping onto the playlist to replace it, a progress
+  indicator for long scans, "recent folders", remembering the last dialog folder across runs, `http(s)` URLs, `.m3u` files given as arguments
+  (done in 5.3, ADR-0026).
+
+## ADR-0026 — Playlist files, sort, total time, persistence (5.3)
+- **Date:** phase 5.3. **Status:** accepted.
+- **Playlist files live in `src/playlist/PlaylistFile.{h,cpp}`** (Qt Core only, next to `MediaFiles`): M3U, M3U8 and PLS, read and written.
+  Reading is *parsing*, never *checking*: `readPlaylist` returns the paths as written (relative ones resolved against the playlist's folder,
+  `file:` URLs decoded, `http://`-like entries counted as `ignored`) and does not look at the disk. Whoever imports decides what to do with
+  what is missing; whoever restores the session must keep it (see persistence). Text is UTF-8 (BOM allowed) when it is valid UTF-8 and
+  Latin-1 otherwise (old Windows `.m3u` files); a Windows-style relative path (`Album\01.mp3`: backslash and no slash) gets its separators
+  fixed. A file over 64 MB is refused, a list over 200 000 entries is cut (`truncated`).
+- **Writing:** always UTF-8 (`.m3u` too: no ANSI code page to guess), `#EXTINF:<seconds>,<title>` when a title or a length is known, PLS with
+  `FileN` / `TitleN` / `LengthN` / `NumberOfEntries` / `Version=2`. A track *below* the playlist's folder is written relative to it, any other as
+  an absolute path, so an album folder and its `.m3u8` can be moved together without the list of the whole library turning into `../../..`.
+  Replaced atomically (`QSaveFile`). A path with a line break in it cannot be one line: it is left out and counted (`omitted`), reported to the user.
+- **Import goes through `expandPaths`**, so the three doors of ADR-0025 (dialogs, drop, command line) open playlists with no new code path:
+  a playlist file in the paths is replaced, in place, by the *existing files* it lists (kept in its order, repeats included, no audio-extension
+  filter: it is an explicit choice). Missing files, streams, folders and playlists-inside-playlists are counted in `skippedInPlaylists` and
+  the controller says so in `errorString` ("N playlist entries were skipped…"). Playlists are not followed recursively. A folder scan does not
+  pick up the `.m3u` lying in it. The Open/Add dialogs list playlists with the audio files; saving is File ▸ Save playlist… (Ctrl+S) and List ▸
+  Save playlist…, a `FileDialog` in `Main.qml` with `.m3u8` as the default.
+- **Export lives on `PlaylistModel::save(url)`**: it already holds the titles and lengths shown in the list (reading the missing ones), and hands
+  them with the paths to `PlayerController::savePlaylist`, which writes and owns the error message like `openMedia` does.
+- **Sort is a permutation, like a drag** (`reorderTracks`): the loaded track stays loaded, the selection moves with its rows, the playing order is
+  relabelled. Keys: *Title* (the text shown, "Artist – Title", so effectively artist then title), *File name*, *Path*, *Duration* (unknown last);
+  natural, case-insensitive (`QCollator`, same rule as the folder scan), stable. Plus *Reverse* and *Randomize* (one-off shuffle of the list,
+  not the play mode). The whole list is sorted, not the selection. Sorting by title or duration reads the tags of the rows not read yet on the
+  UI thread (a moment on a long list).
+- **Total time** (`totalSeconds`, `totalComplete`): a repeating 10 ms timer in `PlaylistModel` reads the tags of the rows nobody has asked for
+  yet, 5 ms at a time, on the UI thread (there is still no reader thread: the library scanner of step 8 will bring one). The total is kept
+  by `loadInfo` itself and recomputed when rows go; the footer shows "Total 48:12", with a trailing "+" while the reading is not finished.
+  A track whose length is unknown adds nothing. It sits in a **footer line under the rows** (count or "n of m selected" on the left, total on the
+  right): in French at the minimum width the header (title, Add, List, Remove) left no room for it. The module is 20 px taller.
+- **The list is persisted as `playlist.m3u8` next to `pulse.ini`** (`PlaylistPersistence`, `src/ui/`): paths only (no tags, so it is cheap and
+  the file is a normal playlist the user can open elsewhere), rewritten 800 ms after the last edit and once more when the object is destroyed,
+  only if something changed. It is put back at start-up with `PlayerController::restoreTracks`: **nothing is loaded or played**, Play starts at the
+  top. Files that are gone are kept in the list (an unmounted disk must not wipe the playlist at the next save); they fail, and are skipped,
+  when their turn comes. An unreadable file is an empty list. A command-line argument still *replaces* the list, and so rewrites the file.
+- **Shuffle and repeat are persisted** in `pulse.ini` (`playlist/shuffle`, `playlist/repeat` 0..2) through `Settings`, wired in `main` like the
+  volume. The *order* of a shuffle cycle is not.
+- **Not done on purpose:** remembering the track that was playing and the position in it (the queue would have to be selected without being
+  loaded); extended M3U fields (`#EXTALB`, `#PLAYLIST:`…) and relative-vs-absolute as a user option; sorting only the selection; descending
+  variants of each sort key (Reverse follows any sort); several named playlists; a "Clear" command (Select all + Remove does it); streams.
+
+## ADR-0027 — Module header, show / hide / shade (6.1)
+- **Date:** phase 6.1. **Status:** accepted.
+- **One strip per stacked module** (`qml/ModuleHeader.qml`, 26 px: a 22 px bar): the module's name in small capitals, a **shade** button (chevron: roll
+  up / roll down) and a **hide** button (×). A double-click on the strip, left of the buttons, shades too (the handler covers the name area only:
+  a handler on the whole strip also receives the taps of the buttons, and two quick clicks on two buttons added up to a "double-click"; found by a
+  test). Shaded, the module *is* the strip, drawn as a bar of its own; rolled out, the strip sits above the panel with no background.
+- **The strip owns nothing.** `EqualizerModule` and `PlaylistModule` get `shaded` from `Main.qml` and answer `shadeToggled` / `closeRequested`
+  (Main writes `Settings`), like they already do with `addFilesRequested`. A module's `implicitHeight` is its strip, plus the panel unless
+  shaded, so the window only has to add up the heights of the visible modules.
+- **Persistence**: `equalizer/shaded` and `playlist/shaded` in `pulse.ini`, next to `…/visible`; independent of it (a hidden module keeps
+  its state; View ▸ Equalizer shows it again as it was). Both default to rolled out. These flags are plain `Settings` properties for now:
+  **6.3 moves visibility, shading, size and position into one saved layout** (the keys will be migrated then).
+- **Commands**: the header buttons, View ▸ *Roll up the equalizer* / *Roll up the playlist* (checkable, disabled while the module is hidden), the
+  existing Alt+E / Alt+G / View entries / player buttons for show / hide. No shortcut for shading (both strips are focusable buttons;
+  Winamp's own keys are not worth a global shortcut that may clash with a desktop's).
+- **The player is neither hidden nor shaded**: it holds the transport. Its compact form is the mini-player of 6.3. The library (8.3) will
+  get a strip, an entry in View and a flag like the others.
+- **Window height**: the window grows or shrinks by the module's height change at the bottom edge; `minimumHeight` is no longer a binding
+  but set by `Main.qml` in the same handler (**first** when shrinking, **last** when growing). With a binding, Qt raises the window to the new minimum
+  *before* our handler, and the handler then added the difference a second time (the window ended up 178 px too tall; seen on an
+  offscreen capture of the new shade code; the older show / hide code had the same shape and probably the same flaw, not reproduced). Maximized windows are left alone.
+- **Not done on purpose:** an animation of the roll-up (the window cannot follow a 150 ms height animation without resizing at every frame,
+  which Wayland compositors handle badly; the content changes in one step), a title in the shaded strip (track count, EQ preset), drag to
+  reorder the modules (6.2), "shade" of the player.
+
+## ADR-0028 — Moving and snapping the modules: reorder inside the one window (6.2)
+- **Date:** phase 6.2. **Status:** accepted.
+- **What "move + snap + groups" means here.** ADR-0002 makes the single docked window the default (Wayland forbids a client to
+  place its windows), so in that mode the modules cannot be dragged to any point: they **snap into slots of the stack**, and the stack
+  *is* the group (the window moves as one, by the title bar). Free-floating windows that stick to each other's edges and to the screen's,
+  and move together, belong to the **detached mode (Windows / X11 only)**, which is phase 6.3; building their geometry now would be
+  code without a user. Not done here, on purpose.
+- **Drag the strip.** The name area of a module's `ModuleHeader` has a `DragHandler` (`moveStarted` / `moveDelta(dy)` / `moveFinished`,
+  forwarded by each module like `shadeToggled`). `dy` is measured on the scene, not in the strip: the module moves under the pointer and
+  a translation in its own coordinates would drift. Buttons are not part of the handler; a plain click or the double-click (shade) are not drags.
+  The player stays on top: it holds the transport (ADR-0027).
+- **`ModuleDock.qml`** holds the logic, with no picture: `order`, `heights` (a hidden module counts for 0), `yOf(id)`, `begin` / `drag` / `end`,
+  and `reordered(newOrder)` at the drop. While dragging, the dragged module follows the pointer (kept inside the stack) and the others
+  **make room at once** for the slot it would take; a drop settles it there (120 ms slide). Nothing is written before the drop.
+- **The rule for the slot:** a neighbour is passed when the dragged edge **that leads** (top going up, bottom going down) crosses the neighbour's
+  middle, judged on the positions before the drag. The first idea, "middle against middle", made it impossible for a tall module (the playlist)
+  to go above a short one (the equalizer): its middle can never rise above its own half-height (found by a test). Judging on positions
+  before the drag also makes the rule one-sided: no flip-flopping around the line.
+- **Persistence:** `layout/moduleOrder` in `pulse.ini`, `Settings.moduleOrder`. Always valid: unknown / repeated ids dropped, missing ones appended in the
+  default order (a hand-edited file cannot lose a module). The total height does not change with the order, so the window is not resized.
+  6.3 moves it into the saved layout with visibility and shading.
+- **Not done on purpose / known:** no keyboard way to move a module (the strip's buttons are focusable, the drag is pointer-only: to do
+  with the accessibility pass, 11.2, e.g. Alt+↑/↓ on the strip); no "reset the order" command; the slide ignores a future "reduce animations"
+  option (11.x); the library, lyrics… modules join the order by adding their id to `Settings::defaultModuleOrder()`.
+
+## ADR-0029 — Mini-player, saved layout, window placement (6.3)
+- **Date:** phase 6.3. **Status:** accepted.
+- **6.3 is split.** The detached mode (free windows that snap to each other and to the screen edges, move as groups; Windows and X11 only,
+  ADR-0002 / 0028) is **phase 6.4**: it is a second window system (modules re-parented into their own windows, a hand-made drag with
+  snapping, group moves) and does not fit the "≤ 10 files per phase" rule together with what follows. 6.3 holds what works in the one window
+  on every platform.
+- **Mini-player = same window, other content** (`qml/MiniPlayer.qml`), not a second window: the audio, the settings and the shortcuts stay
+  where they are. It has the clock (click: elapsed / remaining), the scrolling title, restore / minimize / close, the transport, a seek bar and a
+  volume slider; no menu bar (the shortcuts all work; View ▸ Mini player or the title-bar button comes back). The strip moves the window; a
+  double-click on it goes back. The height is fixed (72 px: minimum = maximum height), the width is free (340 px minimum).
+  In mini mode the spectrum analysis is off (`PlayerModule.windowShown` follows the item's own visibility), and the show / hide / shade
+  commands of the modules are disabled (so the module heights cannot change behind the strip).
+- **`Settings.layoutMode`** (`layout/mode`, "stacked" or "mini", anything else = stacked) is the whole mode state, a string so that 6.4 can
+  add "detached" without a second flag. Shortcut Ctrl+Shift+M, View ▸ Mini player (checkable), a `minimize-2` button in the title bar.
+- **One saved layout:** `layout/equalizerVisible|Shaded`, `layout/playlistVisible|Shaded`, `layout/moduleOrder`, `layout/mode`. The old
+  keys (`equalizer/visible`…) are read when the new one is absent and removed when it is first written.
+- **Window placement** (`WindowMemory`, `settings::resolvePlacement`, section `[window_<mode>]`): one placement per mode, position **relative to
+  the screen** (name + offset) so that a rearranged desktop or a monitor that comes back elsewhere keeps the window with its screen; a screen
+  that is gone sends the window to the middle of the primary one; the window is always pulled back inside the available area (title bar
+  reachable). Written 400 ms after the last move or resize and at exit; never while maximized / minimized. **Wayland:** the size only.
+- **Not done on purpose / known:** the maximized state is not remembered; no animation between the modes (the window changes size at once);
+  no context menu in the mini-player; the mini-player has no spectrum; a window maximized when going mini is un-maximized and resized in the
+  same breath (compositor round-trip not checked on KWin).
+
+
+## ADR-0030 — Detached windows: hand-made moves, snapping, groups (6.4)
+- **Date:** phase 6.4. **Status:** accepted.
+- **A third layout mode, `"detached"`** (`Settings.layoutMode`, View ▸ *Separate windows*): the player keeps the main window (title bar, menu bar,
+  display, transport); the equalizer and the playlist each get a **window of their own**. Only where a program may place its windows: the action is
+  enabled when `WindowMemory.positioning` is true (Windows, X11, XWayland), and a `"detached"` setting read on Wayland falls back to `"stacked"`
+  (ADR-0002). The mini-player is still reached from either layout and goes back to the one it came from (`PlayerActions.fullMode`).
+- **The modules are moved, not duplicated.** `DetachedWindow.qml` is a frameless glass window (own `WindowChrome`, so own blur) with a panel; a
+  `Binding` re-parents the module item into it while the window is `shown` and restores its parent when it hides. The module keeps its state, its
+  popups and its shortcuts (the actions stay in the player's window: Qt matches a window shortcut for the window *and its transient children*,
+  checked with a small program and two windows). The windows are transient children of the player (`transientParent`): they do not count for
+  "last window closed", stay with it when it is minimized, and have no taskbar entry of their own.
+- **Moves are made by hand** (`WindowGroup`, QML singleton, `src/ui`) instead of `startSystemMove()`, which cannot snap or carry other windows.
+  `beginMove(id, alone)` notes the cursor and the windows' rectangles; `updateMove()` / `moveTo(cursor)` places every window of the group at *start +
+  (cursor − start cursor) + snap*, always from the start (no drift, a lagging window catches up). The pointer is read with `QCursor::pos()` while the
+  strip's `DragHandler` (`ModuleHeader.free`: any direction) / the title bar's report that it moved. The player's window moves the same way.
+- **Docked = touching.** There is no stored group: `settings::dockedGroup` (pure, `src/settings/WindowSnap`) takes the windows whose edges touch (≤ 1 px)
+  and share some length of that edge, transitively. Dragging any window of such a group moves them all; **Shift** while pressing the strip moves
+  *only that window*, which then leaves the group (it is no longer touching). So grouping needs no state, survives a restart and a hand-edited file.
+- **Snapping** (`settings::snapOffset`, pure): within 14 px, per axis, the nearest edge wins and an edge already in place beats any other: outer edge
+  to outer edge of a window that shares some of the other axis (a window far below is no attraction); same-side edges (tops, left edges…) line up only
+  for windows that are already neighbours, so a stack stays flush; the inside of every screen's *available* area (panels excluded). x is settled first,
+  then y with x applied. The group snaps as a whole; its members do not attract each other.
+- **Placement.** Module windows are remembered like the player's (`[window_equalizer]`, `[window_playlist]`; `Settings::placementKeys()`), relative to
+  their screen, 400 ms after the last change and at exit, never while hidden / minimized / maximized; `resolvePlacement` brings a window back on screen.
+  The player's own window is `WindowMemory`'s, under the mode `"detached"`. First time, a module appears **below the player in the stack's order, as wide
+  as the player**: that is docked, so the detached layout starts exactly where the stacked one was. (`ui/WindowScreens.h` holds what `WindowMemory`
+  and `WindowGroup` share.)
+- **Sizes.** The equalizer is as high as its module (min = max height, no top / bottom grip: `ResizeHandles.allowed`) and may be made wider. The playlist can
+  be made taller: the window's extra height is given to the module (`PlaylistModule.extraHeight`, added to the list's 8 rows) and is zero again in the stack.
+  The resize itself is the window system's (`startSystemResize`): it does not snap.
+- **Quitting.** A window that refuses a close keeps Qt from quitting (`Qt.quit()` closes every window first), so the module windows accept it; and the
+  same close is sent to every window when the application quits, so the owner (`Main.qml`) treats it as "hide this module" only while `quitting` is
+  false (set when the player closes or Quit is chosen). Found by running the real application: the first version saved both modules as hidden at every exit.
+- **Order of a mode change** (`changeMode`): `changingMode` holds the module windows back and keeps the stack's height handler quiet; the old placement is
+  written, the modules leave (or join) the stack (`detachedLayout`), the player's window is resized and placed, *then* the module windows appear, below
+  it. (Letting the setting itself change the stack height shrank the window before its stacked placement was saved.)
+- **Not done on purpose / known:** no snapping while *resizing* (only moves); no keyboard way to move a window (11.2); modules cannot be put back
+  in the player's window by dragging (View ▸ Separate windows again); the vertical size of a playlist that is rolled up when the application quits is
+  not kept (the window is its strip then); a hand-edited layout with a module window far off the screen is pulled back, not re-docked.
+
+## ADR-0031 — Skin package, manifest and loader (7.1)
+- **Date:** phase 7.1. **Status:** accepted. Implements ADR-0003 (data only, no code) and extends ADR-0008 (same `skin.json`, still `schemaVersion` 1: additive).
+- **A skin is a folder or a `.pulseskin` file** (a ZIP). The skin id is the folder name / file name without the extension and follows the same rule as
+  `Settings::isValidSkinId` (`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`; duplicated in `skins::isValidSkinId` because `pulse_skins` does not depend on `pulse_settings`).
+  `skin.json` sits at the root; in an archive it may also sit inside **one** top-level folder (what "zip this folder" makes), never deeper.
+- **Manifest** (`parseSkinManifest`): required `schemaVersion`, `name` (1-60 chars) and `tokens` (may be `{}`); optional `author`, `version` (`1`, `1.2`, `1.2.3`, `-suffix`),
+  `license`, `description` (one line each, length-capped, no control characters), `preview` (`.png`), `assets.fonts` (≤ 6 `.ttf`/`.otf`) and `assets.icons`
+  (≤ 64, `{name: "path.svg"}`, `name` = `[a-z0-9-]{1,40}`, i.e. the built-in icon names, which the skin overrides in 7.2). The tokens are parsed by the existing `parseTheme`.
+  Same policy as the tokens: **strict on what is present, lenient on unknown keys** (a newer skin with extra keys still loads). The manifest is capped at 256 KiB.
+- **Everything a skin names is a safe relative path** (`isSafeSkinPath`): forward slashes, no `..`/`.`/empty segment, no leading `/`, no `\`, no `:`, no control character, ≤ 200 chars.
+  Extensions are checked by the manifest, content by the loader. Files are only read if the manifest names them; other files in the package are ignored.
+- **Content checks** (`SkinLoader.cpp`): preview = PNG signature + header says ≤ 1024×1024 px and ≤ 1 MiB; fonts = TrueType / OpenType signature (collections refused) and ≤ 3 MiB;
+  icons = well-formed SVG ≤ 64 KiB with **no DTD/entities, no `<script>`, `<foreignObject>`, `<iframe>`, `<image>`, `<a>`, `<style>`, no `on…` attribute and no `href` other than `#id`**.
+  Qt's SVG renderer already does not run scripts or fetch URLs; this is defence in depth and keeps skins reviewable.
+- **ZIP reading is done in-house** (`ZipArchive`, ~270 lines over zlib's `inflate`) rather than with `QZipReader` (Qt private API: no stability guarantee and its headers need an extra package, not installed here) or
+  a new third-party library. It never writes to disk (entries are inflated into memory), so zip-slip cannot happen by construction; names are validated anyway and **one unsafe name
+  refuses the whole archive**. Also refused: encryption, ZIP64, multi-disk, methods other than stored/deflate, Unix symbolic links, duplicate names (case-insensitive), > 256 entries,
+  > 8 MiB per entry, > 40 MiB inflated in total, > 48 MiB archive, local headers or data outside the file area. Declared sizes are checked **before** inflating and the output buffer
+  is exactly that size (+ 1 byte to detect a longer stream), so a "zip bomb" cannot allocate more than announced; the CRC-32 is verified. New dependency: **zlib** (system on Linux,
+  vcpkg on Windows).
+- **A folder skin cannot read outside itself**: the resolved (canonical) path of every file must stay under the skin's canonical root, so a symbolic link to `/etc/passwd` is refused
+  (a link that stays inside is fine). Qt resource folders (`:/…`, the built-in skins) have no links and skip that check.
+- **`SkinCatalog(builtinDir, userDir)`**: `rescan()` lists sub-folders and `*.pulseskin` files (stray files and ids that are not valid are ignored with a log line; ≤ 200 skins) and reads
+  **only the manifest**, so a long list stays cheap; an unusable skin is **listed with its error** (the selector can grey it out and say why) instead of vanishing. **A built-in id
+  wins** over a user skin of the same id (a user cannot replace the fallback). `load(id)` reads everything and returns an immutable in-memory `Skin` (tokens, preview, font and icon bytes):
+  applying it in 7.2 cannot fail half-way and does not touch the disk again.
+- **Fallback** (`resolve(id)`, never fails): unknown / invalid / unreadable skin → built-in `pulse-glass-dark`, with `fallback = true` and the reason (for a message in the selector);
+  if even that cannot be read → the compiled-in `ThemeTokens` defaults. Nothing throws, and a bad skin is never half-applied.
+- **User folder:** `~/.local/share/pulse/skins` (Linux), `%APPDATA%\PULSE\skins` (Windows) (`SkinCatalog::defaultUserDir()`); not created automatically.
+- **Not done on purpose:** the catalog is not wired to the application or to `Theme` (7.2); fonts and icons are validated but not registered (7.2); no `.wsz` import (post-1.0, ADR-0003);
+  no signature / trust model (a skin is data and can only change the look; the worst a hostile one does is look ugly or be refused); no layout in the manifest (7.4, if needed).
+
+## ADR-0032 — Skin selector and hot swap (7.2)
+- **Date:** phase 7.2. **Status:** accepted. Builds on ADR-0031 (the catalog and the loader are unchanged except for two additive fields).
+- **`SkinManager`** (`src/ui/`, QML singleton, app-owned like `LanguageManager`) holds the `SkinCatalog` (built-in skins = the embedded `:/qt/qml/Pulse/Ui/skins`, plus the user folder) and the `Theme`
+  it drives. `start(id)` (launch) uses `resolve()`: an unknown or broken skin gives the built-in default **and the preference is left alone** (`failedSkin` / `failedReason` tell the selector), the same
+  rule as the output device. Only a choice made in the selector (`apply()` → `skinChosen`) is written to `Settings.skin`.
+- **A swap is all or nothing.** `apply(id)` reads the whole skin first (ADR-0031: nothing half-applied), then registers its fonts (`QFontDatabase::addApplicationFontFromData`; a font Qt refuses fails the
+  switch **before** anything changes), replaces the icons, applies the tokens, and only then releases the previous skin's fonts. On failure the current look stays and `failedSkin` / `failedReason` are set.
+- **`Theme` is app-owned** (`Theme::create` returns the instance made in `main`) and therefore **not default-constructible**: Qt prefers the default constructor to `create()` for QML singletons, so a default-constructible
+  `Theme` would silently give QML its own copy that the selector does not drive (found while verifying; `static_assert` in `test_theme`). `Theme::applyTokens()` always notifies and bumps `skinRevision`
+  (a skin may differ from the last one by its icons alone).
+- **Icons:** the skin's SVGs replace the built-in ones of the same name (`setSkinIcons`, mutex-guarded: images are rendered on Qt's loader threads); an icon the skin does not name, or whose SVG Qt cannot
+  draw, stays the built-in one. `currentColor` in a skin icon follows the colour the UI asks for. `Icon.qml` puts `Theme.skinRevision` in the image URL so every icon is requested again after a swap.
+- **Previews:** the list shows, per skin, its `preview` PNG (`image://pulse-skin-preview/<id>?v=<scan>`, served on demand by `SkinPreviewProvider`, which reads only that one file, never the fonts and icons) or,
+  when the skin has none, a sample drawn from its tokens (colours, corner radius). `SkinInfo` therefore also carries the manifest's `tokens` and `hasPreview`.
+- **UI:** View ▸ "Skins…" opens `SkinsDialog` (a card per skin: preview, name, author, version, description, "In use"; an unusable skin is greyed out with its error; click / Enter / Space applies it).
+  The list is rescanned each time the dialog opens, and there are "Open skins folder" (creates `~/.local/share/pulse/skins` / `%APPDATA%\PULSE\skins` first) and "Refresh" buttons.
+- **Not done on purpose:** no live preview before applying (apply is instant and reversible), no skin install/import from inside the app (drop it in the folder), no watching of the folder
+  (rescan on open / on the button), no per-skin cache of previews (the PNGs are small and read on demand).
+
+
+## ADR-0033 — Shipped skins, `insetTint`, skin guide (7.3)
+- **Date:** phase 7.3. **Status:** accepted. Builds on ADR-0031/0032; no change to the package format or the loader.
+- **Four built-in skins**, one folder each under `/skins` (`pulse-glass-dark` = default and compiled-in fallback, `pulse-neon`, `pulse-light`, `pulse-retro`), all embedded as
+  `:/qt/qml/Pulse/Ui/skins/<id>/…` by a CMake glob (skin.json, preview.png, icons, fonts): a new built-in skin is a new folder, nothing else. Same licence as the app (GPL-3.0-or-later), authored for this project.
+  *Retro* is an original take on "classic desktop player": square corners, slim title bar, monospace (the bundled JetBrains Mono: no new font), green LCD accent, no animation, and six redrawn transport icons
+  (`play`, `pause`, `square`, `skip-back`, `skip-forward`, `eject`: solid shapes, miter joins, `currentColor`). No asset, name or colour table taken from another player.
+- **New colour token `insetTint`** (additive, schema still 1, default `#00000047` = the former hard-coded `rgba(0,0,0,0.28)`): the recessed areas (clock display, equaliser wells, playlist, shaded header) were a black veil
+  written in QML, which made a light skin look like a grey slab. It is now a token (`Theme.insetTint`), so every skin picks its own (Light uses a 7 % veil). Skins that omit it keep the old look.
+- **Previews** are 320 × 161 PNGs of the real player (captured from the app, composited on a neutral gradient since the glass has no desktop to blur offscreen; the spectrum bars were drawn with the skin's own gradient because
+  no audio device exists offscreen). Every shipped skin has one; the selector falls back to a token-drawn sample for skins without.
+- **Guard rails in tests** (`test_skinloader`): exactly the four expected skins load, have distinct names and tokens, a description, a preview of sensible size, and **legible colours**: `text` ≥ 7:1 and `textMuted` ≥ 4.5:1 on the opaque tint over a black or a white
+  wallpaper, `accent` / `danger` ≥ 3:1 there, and on the glass tint over a mid-grey wallpaper ≥ 60 % of those text ratios (glass over an arbitrary blurred wallpaper cannot be guaranteed: it is why `solidTint` exists).
+  Neon's and Light's glass tints were given a little more opacity (`B8`, `D0`) to keep margin over bright / dark wallpapers; the default skin's glass is the weakest over a white wallpaper (≈ 3:1), as designed.
+- **`docs/SKINS.md`** is the user guide (10-minute path, every token with its effect and range, icons, fonts, packaging, limits, licences); **`docs/skin-template/my-skin/`** is the commented model
+  (JSON has no comments: notes are keys named `"//"`, which the lenient parser ignores). A test loads the template as-is and checks that it describes the default look. It is not built into the app (it would show up in the selector).
+- **Not done on purpose:** no per-skin layout (7.4, only if needed); no `.wsz` import; the template is not installed by the application (copied by hand from the repository / documentation).
+
+## ADR-0034 — Player layout in the skin manifest (7.4)
+- **Date:** phase 7.4. **Status:** accepted. Tier 2 of ADR-0003. Builds on ADR-0031 – 0033; the package format and the loader's guarantees are unchanged (schema still 1: the new block is optional).
+- **Scope chosen with the user: the rows of the player module only.** An optional `layout.player` block (`SkinLayout.h`, `parsePlayerLayout`) with `zones` (ordered subset of `display`, `seek`, `levels`, `controls`; `display` and `controls` required, the other two are hidden when left out),
+  `clock` (`left` / `right`), `displayHeight` (84 – 160), `volumeBalance` (`side` / `stacked`), `buttons` (`split` / `stacked`), `margin` (6 – 24). Defaults = the current look, so no layout = a pixel-identical player (checked offscreen: default → Retro → a test skin → default gives
+  the same geometry and image). **Not in scope, on purpose:** free x/y placement of elements (would redraw `PlayerModule`, fight resizing, the mini-player, accessibility and translations), the module stack (the user's `moduleOrder` / visibility stay theirs), window size limits, the mini-player.
+- **Same strictness as the tokens:** a known key with a wrong value (unknown zone name, a zone twice, no `display`, a number out of range or with a fraction, a wrong type) refuses the whole skin with the key in the message (`layout.player.clock: expected "left" or "right"`); unknown keys are ignored (forward compatible).
+  The parser never returns half a layout. The player cannot be made unusable: the buttons and the display cannot be left out; `seek` / `levels` only hide controls that have a keyboard shortcut anyway.
+- **Applied with the tokens, in the same atomic swap:** `Skin.layout` → `Theme.applyTokens(tokens, name, layout)` → six `Theme.player…` properties on the existing `tokensChanged` signal. A skin without layout puts the default arrangement back (nothing is inherited from the previous skin). Strings (not enums) cross to QML: the values are validated once, in C++.
+- **QML:** `PlayerModule` keeps its four rows as they were and only places them: `zoneY(id)` stacks the shown rows in the skin's order (6 px next to the display, 2 px between others; top = margin, bottom = two thirds of it, which gives 12 / 8 by default), so `implicitHeight` follows.
+  The display positions the clock, the divider and the text with **x / width, not anchors**: taking an anchor away (left → right → left) leaves the item at the stretched width Qt gave it (found while checking the swap back to the default skin).
+- **The window follows the player:** `Main.qml` adds `player.layoutExtra` (player height − the default one) to the extra height already tracked for the stacked modules (`modulesExtra`), so a skin 85 px taller makes the window 85 px taller and the minimum follows; going back restores both. The module area keeps only the modules' height.
+- **Known limits:** Tab still visits the controls in source order, not in the skin's order (re-parenting the rows would be needed); the display height range keeps the spectrum ≥ ~20 px; Retro's preview was recaptured (real player, bars drawn with the skin's gradient, as in ADR-0033); the three other skins keep the default arrangement on purpose.
+
+## ADR-0035 — Library database: Qt Sql, schema v1, migrations (8.1)
+- **Date:** phase 8.1. **Status:** accepted.
+- **Qt Sql with the `QSQLITE` driver, not a separate SQLite binding.** No new dependency (Qt is already required; its SQLite is bundled in the plugin on Windows, the system one on Fedora), a per-thread connection model that suits the
+  scanner thread (8.2), and the same API on both platforms. Cost: the `qsqlite` plugin must be deployed (`windeployqt`; RPM/Flatpak: part of `qt6-qtbase`; to note in 11.3) and FTS5 must be present in the bundled build (needed by 8.4:
+  checked then, with a fallback to `LIKE` on a normalised column if it is not). Not used: `QSqlTableModel` (the library module gets its own models in 8.3).
+- **Versioning by `PRAGMA user_version`**, one transaction per step (`BEGIN IMMEDIATE`, re-read of the version once the lock is held so that two connections racing to upgrade apply a step once, statements, version bump, `COMMIT`; DDL is transactional in SQLite).
+  Steps are data (`Migration{version, description, statements}`), numbered 1, 2, 3… without gaps (checked); a shipped step is never edited. A database **newer** than the application is refused and left untouched: the library stays unavailable rather than being
+  downgraded or "repaired". No automatic backup before an upgrade (a failed step rolls back; revisit if a step ever rewrites data).
+- **Schema v1:** `folders` (watched roots; `path` unique), `tracks` (one row per file: `path` unique, `size_bytes` + `mtime_ms` for the incremental scan, tags, `added_at`, `play_count`, `last_played_at`, `missing`), `play_history`
+  (one row per play). Times are Unix milliseconds (UTC). Unknown tags are `''` / `0`, never `NULL` (only `last_played_at`, "never", and `folders.last_scan_at` are nullable). `artist`, `album`, `album_artist`, `title`, `genre` are `COLLATE NOCASE`
+  (ASCII folding only: the UI sorts non-ASCII text with `QCollator` in 8.3). Paths are stored absolute, cleaned and compared byte for byte (the scanner normalises; case-insensitive Windows paths are its concern).
+  Deleting a folder deletes its tracks and their history (`ON DELETE CASCADE`); a file that merely disappeared is flagged `missing` (8.5) and keeps its history. Indexes: foreign key, `(artist, album)`, `(album_artist, album)`, `added_at DESC`, partial
+  `play_count DESC WHERE play_count > 0`, partial `last_played_at DESC WHERE … IS NOT NULL`, and the two of `play_history` — a test checks with `EXPLAIN QUERY PLAN` that the "recent", "most played", "recently played", artist/album and cascade queries use them.
+- **Denormalised on purpose:** no `artists` / `albums` tables. At 50 000 rows a `GROUP BY` over an index is instant, and a scan then has nothing to reconcile; revisit only if the 8.5 load test says otherwise. FTS5 (8.4) and duplicate detection (8.5) arrive as migrations 2 and 3.
+- **Connection:** `foreign_keys=ON` on every connection (off by default in SQLite), WAL + `synchronous=NORMAL` for files (a refused WAL switch is not fatal and retried at the next opening: it can lose the race when two connections create the file), 5 s busy timeout.
+  One `LibraryDatabase` per thread. A file that is not a database (header check only: code 26 / 11 on the first read) is renamed `<path>.bad` with its journal files removed and replaced by a new one (`recoveredFrom()` tells the caller to rescan), like `pulse.ini`;
+  a path that is a directory or cannot be written is a plain `CannotOpen`, never renamed. A full `integrity_check` is not run at opening (seconds on a big library).
+- **Not wired into the application yet** (`main.cpp` unchanged): the first consumer is the scanner (8.2). File: `~/.local/share/pulse/library.db`, `%LOCALAPPDATA%\PULSE\library.db` (local, not roaming: large, rebuildable, full of this machine's paths).

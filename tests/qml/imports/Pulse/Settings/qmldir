@@ -1,0 +1,2 @@
+module Pulse.Settings
+singleton Settings 1.0 Settings.qml

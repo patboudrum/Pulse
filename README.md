@@ -1,0 +1,79 @@
+# PULSE
+
+A modern, skinnable desktop media player inspired by the classic stacked-module players:
+glassmorphism look, smooth gradient spectrum analyzer, graphic equalizer, playlist and media library.
+
+> **Status:** early development (see [`docs/PROGRESS.md`](docs/PROGRESS.md)). PULSE is an original work;
+> it does not use any protected asset, name or skin from other players.
+
+- **Platforms:** Windows 11, Linux (primarily Fedora KDE Plasma, Wayland and X11)
+- **Stack:** C++20, Qt 6.8+ (Qt Quick / QML), CMake. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- **UI languages:** French and English
+- **License:** GPL-3.0-or-later (see [`LICENSE`](LICENSE))
+
+## Requirements
+
+| | Linux (Fedora) | Windows 11 |
+|---|---|---|
+| Compiler | GCC 13+ or Clang 17+ | MSVC 2022 (Visual Studio 17.8+) |
+| CMake | 3.24+ | 3.24+ |
+| Qt | 6.8+ (`qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel`) | 6.8+ (MSVC 2022 64-bit kit) |
+| Dependencies | [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` set; installs miniaudio and KissFFT from `vcpkg.json`) + system FFmpeg ≥ 6.1 and TagLib ≥ 1.13 (see below) | vcpkg (`VCPKG_ROOT` set; also builds FFmpeg and TagLib from `vcpkg.json`) |
+| Optional | Ninja, clang-format, clang-tidy | Ninja (bundled with Visual Studio) |
+| Optional (blur) | `kf6-kwindowsystem-devel` (KWin background blur) | none (DWM acrylic, Windows 11 22H2+) |
+
+Fedora quick setup:
+
+```sh
+sudo dnf install cmake gcc-c++ ninja-build qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtdeclarative qt6-qttools-devel
+sudo dnf install kf6-kwindowsystem-devel   # optional: enables the KDE Plasma blur-behind effect
+sudo dnf install taglib-devel libavformat-free-devel libavcodec-free-devel libswresample-free-devel libavutil-free-devel zlib-devel
+```
+
+Fedora's own `ffmpeg-free` libraries already decode every supported format (checked: Vorbis, Opus, AAC, MP3, FLAC, WMA, ALAC, APE, WavPack).
+If [RPM Fusion](https://rpmfusion.org)'s `ffmpeg-libs` is installed instead, use its `ffmpeg-devel` (the two sets of packages conflict). On Debian/Ubuntu: `libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libtag1-dev zlib1g-dev pkg-config`.
+
+Without KF6 WindowSystem the application still builds and runs, with an opaque (non-blurred) window background.
+
+## Build
+
+The presets use vcpkg for non-Qt dependencies, so `VCPKG_ROOT` must point to a vcpkg checkout
+(`git clone https://github.com/microsoft/vcpkg ~/.local/share/vcpkg && ~/.local/share/vcpkg/bootstrap-vcpkg.sh`).
+After a change of toolchain, add `--fresh` to the configure command.
+
+```sh
+export VCPKG_ROOT=~/.local/share/vcpkg
+cmake --preset debug          # configure (build/debug)
+cmake --build --preset debug  # build
+ctest --preset debug          # run the tests
+```
+
+Available presets: `debug`, `release` (default generator) and `ci` (Ninja, Release). On Windows, run the
+commands from a "x64 Native Tools Command Prompt for VS 2022" or pass `-DCMAKE_PREFIX_PATH=<Qt kit path>`.
+
+## Run
+
+```sh
+./build/debug/src/app/pulse             # start the application
+./build/debug/src/app/pulse --version   # print the version
+./build/debug/src/app/pulse song.flac ~/Music/Album   # play files and/or folders (folders are scanned recursively)
+```
+
+## Code quality
+
+```sh
+# Format check (same version as CI: pip install clang-format==23.1.5)
+find src tests \( -name '*.cpp' -o -name '*.h' \) | xargs clang-format --dry-run -Werror
+
+# Optional static analysis
+cmake --preset debug -DPULSE_ENABLE_CLANG_TIDY=ON
+```
+
+Conventions are described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Commits follow
+[Conventional Commits](https://www.conventionalcommits.org/) (`feat(audio): ...`).
+
+## Project documents
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — stack, structure, modules, data flow, conventions
+- [`docs/PROGRESS.md`](docs/PROGRESS.md) — steps/phases checklist, known issues, next action
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — architecture decision records

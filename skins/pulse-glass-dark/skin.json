@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "name": "Pulse Glass Dark",
+  "author": "PULSE contributors",
+  "version": "1.0.0",
+  "license": "GPL-3.0-or-later",
+  "description": "The default look: dark frosted glass, violet accent, violet-to-cyan spectrum.",
+  "preview": "preview.png",
+  "tokens": {
+    "colors": {
+      "glassTint": "#14141F8C",
+      "solidTint": "#14141CF7",
+      "border": "#FFFFFF1F",
+      "text": "#E8E8F0",
+      "textMuted": "#A0A0B8",
+      "hover": "#FFFFFF1A",
+      "pressed": "#FFFFFF2E",
+      "danger": "#E5484D",
+      "focusRing": "#8B5CF6",
+      "accent": "#8B5CF6",
+      "spectrumStart": "#8B5CF6",
+      "spectrumEnd": "#22D3EE",
+      "shadowColor": "#00000073",
+      "insetTint": "#00000047"
+    },
+    "metrics": {
+      "cornerRadius": 12,
+      "titleBarHeight": 32,
+      "resizeGrip": 6,
+      "animationMs": 150,
+      "shadowBlur": 24,
+      "shadowOffsetY": 8
+    },
+    "fonts": {
+      "fontFamily": "Inter",
+      "fontFamilyDigital": "JetBrains Mono"
+    }
+  }
+}

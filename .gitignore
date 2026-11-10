@@ -1,0 +1,21 @@
+# Build outputs
+/build/
+/out/
+/cmake-build-*/
+CMakeUserPresets.json
+
+# IDE / editor
+.vscode/
+.idea/
+*.user
+*.swp
+
+# Dependency managers
+/vcpkg_installed/
+
+# Packaging outputs
+/dist/
+
+# OS files
+.DS_Store
+Thumbs.db

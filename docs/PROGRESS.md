@@ -1,0 +1,403 @@
+# PULSE — Progression
+
+Légende : ✅ fait · 🔄 en cours · ⏳ à faire
+
+## Décisions clés (voir `docs/DECISIONS.md`)
+- Techno : **Qt 6.8+ / QML + C++20**, CMake. Licence **GPL-3.0-or-later**. ID provisoire `org.pulseplayer.Pulse`.
+- Skins : **hybride** (tokens + assets, puis layout JSON), **jamais de code exécutable** dans un skin.
+- Fenêtrage : **docké à fenêtre unique** par défaut ; fenêtres séparées seulement Windows/X11/XWayland.
+
+## Étape 0 — Cadrage
+- ✅ 0.1 Choix de la technologie
+- ✅ 0.2 Choix du système de skins
+- ✅ 0.3 Arborescence, conventions, plan
+
+## Étape 1 — Fondations
+- ✅ 1.1 Scaffold, outils, docs, CI minimale
+- ✅ 1.2 Fenêtre frameless + barre de titre + glassmorphism
+- ✅ 1.3 Design tokens + thème Glass Dark + i18n FR/EN
+- ✅ 1.4 Préférences / persistance
+
+## Étape 2 — Moteur audio
+- ✅ 2.1 Lecture d'un fichier · ✅ 2.2 Formats + tags (FFmpeg + TagLib)
+- ✅ 2.3 File de lecture / gapless
+- ✅ 2.4 Périphérique de sortie · ✅ 2.5 Flux FFT
+
+## Étape 3 — Lecteur principal (UI)
+- ✅ 3.1 Transport · ✅ 3.2 Compteur/titre/infos · ✅ 3.3 Curseurs · ✅ 3.4 Spectre · ✅ 3.5 Menus/raccourcis
+
+## Étape 4 — Égaliseur
+- ✅ 4.1 DSP · ✅ 4.2 UI · ✅ 4.3 Presets (validée)
+
+## Étape 5 — Playlist
+- ✅ 5.1 Module (validée) · ✅ 5.2 Ajout fichiers/dossiers/ligne de commande (validée) · ✅ 5.3 M3U/M3U8/PLS, tri, temps total, persistance (validée)
+
+## Étape 6 — Fenêtres modulaires
+- ✅ 6.1 Afficher/masquer/shade (validée) · ✅ 6.2 Déplacement + aimantation (validée) · ✅ 6.3 Mini-lecteur + disposition mémorisée + multi-écrans (validée) · ✅ 6.4 Mode séparé (fenêtres libres, aimantation, groupes ; Windows / X11) (validée)
+
+## Étape 7 — Skins
+- ✅ 7.1 Format + schéma + chargeur (validée) · ✅ 7.2 Sélecteur + hot-swap (validée) · ✅ 7.3 4 skins + `SKINS.md` (validée) · ✅ 7.4 Layout JSON du lecteur (validée)
+
+## Étape 8 — Bibliothèque
+- 🔄 8.1 Schéma de base de données + migrations (code + tests terminés, en attente de validation) · ⏳ 8.2 Scanner · ⏳ 8.3 Module Bibliothèque · ⏳ 8.4 Recherche + vues intelligentes · ⏳ 8.5 Surveillance, doublons, 50 000 pistes
+
+## Étape 9 — Pochettes et paroles
+- ⏳ 9.1 → 9.4
+
+## Étape 10 — Intégration système
+- ⏳ 10.1 Tray · ⏳ 10.2 MPRIS2 · ⏳ 10.3 SMTC · ⏳ 10.4 Touches média, instance unique, associations
+
+## Étape 11 — Finition
+- ⏳ 11.1 → 11.4
+
+## État de l'environnement de dev (poste actuel)
+- Fedora, GCC 16, CMake 4.3, Qt 6.11.2 (système). Ninja et clang-format installés via `pip --user` (`~/.local/bin`).
+- Installés : `qt6-linguist`, `qt6-qttools-devel` (requis dès la phase 1.3 : `Qt6LinguistTools`), `kf6-kwindowsystem-devel`
+  (flou KWin actif).
+- `lupdate`/`lrelease` sont dans `/usr/lib64/qt6/bin` (hors du `PATH`).
+
+- vcpkg : installé hors du dépôt dans `~/.local/share/vcpkg` ; `export VCPKG_ROOT=~/.local/share/vcpkg` avant `cmake --preset …`
+  (les presets utilisent `$env{VCPKG_ROOT}`). Changer de toolchain exige `cmake --preset … --fresh`. miniaudio est installé
+  dans `build/<preset>/vcpkg_installed`.
+- FFmpeg / TagLib (phase 2.2) : en-têtes requis. Installés ici : `ffmpeg-libs` 8.1 (RPM Fusion) ; **à installer : `sudo dnf install ffmpeg-devel taglib-devel`**
+  (ou les `*-free-devel` de Fedora, voir README). Le build de la 2.2 a été validé avec les en-têtes extraits dans un dossier temporaire.
+- ThreadSanitizer (`libtsan` installé) : `test_audioengine` passe **sans course de données dans le moteur** (phase 2.1). Seuls
+  2 avertissements, tous deux dans le thread « QtTest Watchdog » de Qt à la sortie du test (faux positifs hors de notre code).
+  Commande : `cmake -S . -B <dir> -G Ninja -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS=-fsanitize=thread -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread`, puis
+  `cmake --build <dir> --target test_audioengine test_gapless test_playercontroller`. À relancer après toute modification du
+  protocole de threads (2.5, 4.1). **Refait en 2.3 : aucune course dans notre code** (`test_audioengine`, `test_gapless`,
+  `test_playercontroller` ne produisent que les 2 mêmes avertissements du thread « QtTest Watchdog »).
+  **Refait en 4.1** (égaliseur dans le callback, paramètres par atomiques) : `test_equalizer`, `test_audioengine`, `test_gapless`,
+  `test_outputdevice`, `test_spectrum`, `test_playercontroller` — toujours uniquement ces 2 avertissements.
+  **Refait en 2.4** (arrêt/redémarrage du pipeline lors d'un changement de sortie) : `test_outputdevice` et `test_playercontroller`,
+  mêmes 2 avertissements seulement.
+  **Refait en 2.5** (tap d'analyse + thread d'analyse) : `test_spectrum`, `test_spectrumprovider`, `test_audioengine`, `test_gapless`,
+  `test_outputdevice`, `test_playercontroller` — toujours uniquement les 2 avertissements du thread « QtTest Watchdog ».
+- KissFFT (phase 2.5) : installé par vcpkg via `vcpkg.json` (rien à installer à la main) ; un `cmake --preset … --fresh` n'est pas requis.
+
+## Problèmes connus
+- Phase 7.4 : **vérifié par tests automatisés** (`test_skinmanifest` +6 fonctions / 64 cas : layout absent = défaut, lecture complète, bornes acceptées, 18 layouts invalides refusés avec la clé fautive, clés inconnues ignorées ;
+  `test_theme` +1, `test_skinmanager` +1 : le layout change avec le skin dans le même échange atomique, retour au défaut sans reliquat, skin au layout faux refusé sans rien changer ; `test_skinloader` : Retro a son agencement, les 3 autres
+  le défaut, le modèle `my-skin` aussi ; 42 tests, debug **et release** ; `test_skinmanifest`, `test_skinloader`, `test_themetokens` repassés **sans erreur sous ASan + UBSan**) **et par la vraie appli hors écran** (plateforme `offscreen`, config +
+  dossier de données isolés, harnais temporaire retiré, `grep -c HARNESS qml/Main.qml` = 0) : défaut → Retro → skin d'essai (ordre `controls, display, levels`, horloge à droite, volume/balance et boutons sur 2 lignes, afficheur 130, marge 20,
+  `seek` masqué) → défaut : hauteur du lecteur 208 → 193 → 293 → 208 et fenêtre suivant (−15, +85, retour exact), captures conformes ; l'image du défaut est identique avant/après le tour. Découvert en route : une ancre retirée (horloge droite → gauche)
+  laisse l'élément étiré, d'où le positionnement par `x` / `width` (ADR-0034). L'aperçu de Retro a été refait (vrai lecteur lecture en cours, barres dessinées avec le dégradé du skin). **Non vérifié :** (1) l'aspect dans la **vraie fenêtre**
+  (KDE Wayland, flou KWin, clic réel) et sous **Windows** ; (2) le comportement en **mode séparé** et **mini-lecteur** avec un skin dont le lecteur est plus haut / plus bas (la hauteur de fenêtre suit, mais seul l'empilé a été regardé) ;
+  (3) la **mémoire de taille de fenêtre** (`WindowMemory`) après un changement de skin puis un redémarrage ; (4) le rendu FR ; (5) `clang-tidy` non installé ici, non lancé. Limites : seul le module lecteur est agencé (pas la pile de modules,
+  pas le mini-lecteur, pas de placement libre) ; la touche Tab suit l'ordre du code, pas celui du skin ; seul Retro utilise un layout (les 3 autres gardent le défaut volontairement).
+- Phase 7.3 : **vérifié par tests automatisés** (`test_skinloader` +3 : les 4 skins livrés se chargent, noms et jeux de jetons distincts, aperçu de taille correcte, **contraste lisible** texte/accent/danger sur la teinte opaque
+  sur fond noir et blanc et texte sur la teinte vitrée sur fond gris moyen ; le modèle `docs/skin-template/my-skin` se charge tel quel et vaut le look par défaut ; `test_themetokens` +1 cas `insetTint` ;
+  compteurs de skins des tests existants rendus indépendants ; 42 tests, debug et release) **et par la vraie appli hors écran** (plateforme `offscreen`, config + dossier de données isolés, harnais temporaire retiré) :
+  les 4 skins s'appliquent à chaud sans erreur QML (`SkinManager.apply` → `Theme.skinName` change), captures du lecteur dans chacun (les icônes carrées du Retro, la police monospace partout, coins droits, barre de titre
+  de 24 px), boîte « Skins… » en français avec les 4 cartes et leur aperçu, le skin choisi retenu au lancement suivant. Découvert en route : le fond des zones en creux était un voile noir écrit en dur dans 4 QML
+  (illisible en skin clair, une dalle grise) → nouveau jeton **`insetTint`** (additif, schéma toujours 1, défaut = l'ancien rendu ; ADR-0033). Les aperçus (320×161) sont des captures du vrai lecteur, composées sur un
+  dégradé neutre ; **les barres du spectre y ont été dessinées avec le dégradé du skin** (aucune carte son hors écran donc pas de vrai spectre). **Non vérifié :** (1) l'aspect dans la **vraie fenêtre** (KDE Wayland : flou KWin
+  derrière les teintes vitrées de Neon/Light/Retro, lisibilité sur un vrai fond d'écran, vrai spectre), notamment la teinte vitrée du Light sur un fond d'écran sombre ; (2) les skins sous **Windows** ; (3) le rendu des icônes du
+  Retro à d'autres tailles / écrans HiDPI ; (4) `docs/SKINS.md` n'a pas été suivi à la lettre par quelqu'un d'autre (le « en 10 minutes » est testé par le test du modèle, pas par un humain) ; (5) le rendu de l'égaliseur et de la playlist
+  dans les 4 skins (seul le lecteur a été capturé) ; (6) ASan / clang-tidy non relancés. Limites : le Retro est un clin d'œil (jetons + 6 icônes), pas une copie de l'agencement d'un lecteur classique : l'agencement par skin
+  serait la 7.4. Avertissement `MarqueeText.qml:73 setPaused()` au démarrage : déjà là avant la 7.3, non traité.
+- Phase 7.2 : **vérifié par tests automatisés** (`test_skinmanager` 16 cas : démarrage sur le skin demandé / repli sans effacer la préférence, changement à chaud, skin inutilisable ou
+  police refusée = rien ne change, polices enregistrées puis libérées, icônes de skin, fournisseur d'aperçu, liste ; `test_theme` +2, `test_skinloader` +1, `tst_skinsdialog` 7 cas (nouveau) ;
+  42 tests, debug et release) **et par la vraie appli hors écran** (plateforme `offscreen`, config + dossier de données isolés, harnais temporaire retiré) : démarrage sur un skin utilisateur
+  (dossier avec police, icône `play` et aperçu) → couleurs, rayon, police JetBrains Mono et icône de lecture changés ; boîte « Skins… » avec les 4 skins (intégré, dossier, archive `.pulseskin`, cassé grisé
+  avec son erreur) ; passage à une archive claire puis retour : icône et police d'origine restaurées ; skin cassé refusé (`failedSkin`) sans rien changer ; `pulse.ini` ne retient que les choix faits
+  dans le sélecteur. Découvert et corrigé en route : `Theme` doit être **non constructible par défaut** (sinon Qt crée son propre singleton QML et ignore `create`, voir ADR-0032) ; `Icon.qml` n'importait pas
+  `Pulse.Ui`. **Non vérifié :** (1) l'aspect et la fluidité du changement dans la **vraie fenêtre** (KDE Wayland, flou KWin, clic souris réel dans la boîte) ; (2) « Ouvrir le dossier des skins »
+  (`QDesktopServices::openUrl`, non lancé hors écran) ; (3) **Windows** (`%APPDATA%\PULSE\skins`, zlib via vcpkg) ; (4) un skin déposé pendant que l'appli tourne : il apparaît à la prochaine
+  ouverture de la boîte ou au bouton « Actualiser » (pas de surveillance du dossier) ; (5) le rendu FR de la boîte (traductions ajoutées, non capturées) ; (6) ASan / clang-tidy non relancés
+  sur le nouveau code. Limites : pas de prévisualisation avant application (le changement est instantané et réversible), pas d'import de skin depuis l'appli ; un skin n'a que les 4 skins de la
+  7.3 pour être montré (seul le skin intégré existe pour l'instant) ; une icône de skin à couleurs fixes ignore la couleur demandée par l'UI (seul `currentColor` la suit).
+- Phase 7.1 : **vérifié par tests automatisés** (`test_zip` 40 cas dont 4 000 archives corrompues au hasard, `test_skinmanifest` 41, `test_skinloader` 31, `test_theme` +1 ;
+  `test_zip`, `test_skinmanifest` et `test_skinloader` repassés **sans erreur sous AddressSanitizer + UBSan**). Le chargeur a été branché à l'appli en 7.2.
+  Le dossier utilisateur (`~/.local/share/pulse/skins`, `%APPDATA%\PULSE\skins`) n'est ni créé ni encore documenté pour l'utilisateur (7.2 / 7.3). Les polices et icônes
+  d'un skin sont lues et validées mais **ni enregistrées ni utilisées** (7.2). Nouvelle dépendance : **zlib** (`zlib-devel` / `zlib1g-dev` ; vcpkg `zlib` sous Windows, jamais compilé ici).
+  Pas de `clang-tidy` installé sur ce poste : non lancé sur les nouveaux fichiers.
+- Phase 6.4 : **vérifié par tests automatisés** (`test_windowsnap` 20 cas — groupes de fenêtres collées, transitivité, coin seul, jeu de 1 px, portée de
+  14 px, fenêtre loin sur le côté, bord le plus proche, bord déjà en place, hauts alignés, bords gauches alignés, 4 bords d'écran, groupe entier, deux
+  écrans —, `test_windowgroup` 14 cas (nouveau : groupe déplacé, déplacement seul, calcul depuis le départ sans dérive, aimantation à une fenêtre et au
+  bord de l'écran, une seule action à la fois, fenêtre fermée pendant le déplacement, position par défaut puis mémorisée, bornes, sans positionnement,
+  fenêtre cachée non écrite), `test_settings` +1, `tst_detachedwindow` 10 cas (nouveau : le module entre dans la fenêtre et en ressort, hauteur fixe /
+  extensible, prises haut/bas absentes, `extraHeight`, fermeture du gestionnaire), `tst_moduleheader` +3, `tst_playeractions` +4 ; 37 tests, debug et
+  release) **et par la vraie appli hors écran** (plateforme `offscreen` avec un écran de 1920×1200 donné par `configfile=`, config isolée, harnais
+  temporaire retiré) : démarrage en mode séparé sans erreur QML ; égaliseur et playlist apparaissent sous le lecteur, collés ; glisser le lecteur
+  emmène les deux ; glisser la playlist seule la détache et le lecteur ne l'emmène plus ; égaliseur enroulé (fenêtre de 26 px), playlist étirée de 250 px
+  (`extraHeight`), enroulée puis déroulée, masquée puis réaffichée ; retour en empilé (hauteur 896 = 600 + 26 + 270 : l'extra n'y reste pas), puis séparé
+  (la playlist retrouve sa taille et sa place), mini ⇄ séparé ; fermeture du lecteur avec les deux fenêtres ouvertes → l'appli se termine en 1,7 s et
+  `pulse.ini` garde les modules visibles ; captures FR de l'égaliseur et de la playlist dans leur fenêtre. **Non vérifié :** (1) **sur une vraie plateforme
+  X11 / Windows** : le glisser à la vraie souris (`DragHandler` + `QCursor::pos()`), la touche **Maj** au moment de l'appui, l'aimantation « au toucher »,
+  la fluidité du déplacement d'un groupe (setPosition de 2-3 fenêtres à chaque mouvement), ce que fait réellement le gestionnaire de fenêtres des fenêtres
+  transitoires sans cadre (KWin sous XWayland, DWM : barre des tâches, réduction avec le lecteur, ordre d'empilement), le flou de chaque fenêtre de module,
+  `startSystemResize` sur ces fenêtres ; (2) **plusieurs écrans** (aimantation au bord de l'écran voisin, fenêtre de module sur un autre écran que le
+  lecteur) : la logique est testée avec des écrans inventés, jamais vue ; (3) **sous Wayland** l'entrée « Fenêtres séparées » est grisée et un réglage
+  `detached` retombe sur `stacked` : testé par la logique (`WindowMemory.positioning`), pas dans la vraie session KDE Wayland.
+- Phase 6.4 : pas d'aimantation **pendant le redimensionnement** (seulement au déplacement) ; pas de déplacement au clavier ; on ne remet pas un module dans la
+  fenêtre du lecteur en le glissant (Affichage ▸ Fenêtres séparées de nouveau) ; Alt+F4 / fermeture du gestionnaire sur une fenêtre de module la masque (comme
+  le ×) ; la hauteur d'une playlist étirée n'est pas retrouvée si l'appli a été quittée enroulée ; la position par défaut d'un module (sous le lecteur) ne
+  sert que la première fois : ensuite c'est l'emplacement mémorisé. Voir ADR-0030.
+- Phase 6.3 : **vérifié par tests automatisés** (`test_windowplacement` 14 cas — écran disparu, écran réarrangé, fenêtre hors écran, trop grande, minimum
+  plus grand que l'écran, hauteur fixe du mini-lecteur, écran 0×0 d'XWayland —, `test_windowmemory` 12 cas (nouveau : restauration, écriture 400 ms après
+  le dernier mouvement, pause, un emplacement par mode, limites de la fenêtre, sans positionnement = Wayland, fenêtre cachée, écriture à la sortie),
+  `test_settings` +4 (mode, anciennes clés migrées, emplacement par mode, valeurs absurdes), `tst_playeractions` +3 ; 34 tests, debug et release) **et par
+  la vraie appli hors écran** (config isolée) : démarrage en mode mini sans erreur QML ; boucle empilé → mini → empilé pilotée par un harnais temporaire
+  (retiré) avec captures de la fenêtre : mini 400×72 (horloge, titre, réduire/fermer/lecteur complet, transport, position, volume), empilé 520×1056 avec le
+  nouveau bouton de la barre de titre ; `pulse.ini` contient bien `[window_stacked]` et `[window_mini]`. **Non vérifié :** (1) **à la souris dans la vraie
+  fenêtre (KDE Wayland)** : bouton « mini » de la barre de titre, Ctrl+Maj+M, entrée View ▸ Mini player, glisser la bande du mini-lecteur
+  (`chrome.startMove`), double-clic pour revenir, boutons et curseurs du mini-lecteur, redimensionnement horizontal ; (2) **le redimensionnement réel
+  par KWin** au changement de mode (hauteur 72 imposée par min = max) et le cas « fenêtre maximisée puis mini » ; (3) **la restauration de la position
+  sur X11 / Windows avec plusieurs écrans** (la logique est testée avec des écrans inventés ; sous XWayland ici l'écran est 0×0, aucun vrai test
+  multi-écrans) ; sur **Wayland seule la taille** est mémorisée ; (4) le rendu **FR** du mini-lecteur (traductions ajoutées, non vues) ; (5) les icônes
+  `maximize-2` / `minimize-2`, écrites à la main au format Lucide (à comparer avec la release, voir `resources/icons/lucide/README.txt`).
+- Phase 6.3 : **la 6.3 a été coupée** (ADR-0029) : les fenêtres séparées (aimantation, groupes) sont la **6.4**. Le mini-lecteur n'a ni spectre, ni
+  menu contextuel, ni animation de transition ; l'état maximisé n'est pas mémorisé ; les commandes afficher / masquer / enrouler des modules sont
+  désactivées dans le mini-lecteur. La hauteur par défaut de la fenêtre empilée est maintenant celle **mémorisée** (au lieu de 600 + modules).
+  `Bal … C` est coupé à droite du lecteur à 520 px en français (vu sur capture, antérieur à la 6.3, non corrigé).
+- Phase 6.2 : **vérifié par tests automatisés** (`tst_moduledock` 12 cas — ordre, module masqué, suivi du pointeur, place faite aussitôt, règle du bord
+  de tête à sens unique, grand module au-dessus d'un petit, dépôt, retour, bornes —, `tst_moduleheader` +4 : glisser sur le nom, clic simple ≠ glisser,
+  glisser sur un bouton, signaux relayés par les deux modules ; `test_settings` +2 ; 32 tests au total, debug et release) **et par la vraie appli hors
+  écran** (démarre sans erreur QML avec `layout/moduleOrder=playlist, equalizer`). **Non vérifié :** (1) **aucune capture** de l'ordre inversé ni du
+  glisser (l'ancien harnais de capture n'existe plus) ; (2) **le glisser à la vraie souris dans la vraie fenêtre (KDE Wayland)** : suivi du
+  pointeur, modules qui se poussent, dépôt, glissement de 120 ms, curseur « main fermée », opacité 0,88 du module tenu ; (3) un glisser démarré sur
+  la bande **enroulée** (même code, non essayé) ; (4) la persistance bout en bout (testée en pièces : `Settings` + `ModuleDock`).
+- Phase 6.2 : **choix de périmètre (ADR-0028)** — en fenêtre unique, « déplacer + aimanter + groupe » = **réordonner les modules par glisser de leur bande**
+  (aimantation sur les emplacements de la pile ; la pile est le groupe). Les fenêtres libres qui s'aimantent entre elles et au bord de l'écran sont le
+  mode séparé (Windows / X11), donc la **6.3** : rien n'en est écrit ici. Le lecteur reste en haut. Pas de déplacement au clavier (à faire avec 11.2),
+  pas de commande « réinitialiser l'ordre », le glissement ignore la future option « réduire les animations ».
+- Phase 6.1 : **vérifié par tests automatisés** (`tst_moduleheader` 13 cas — bande seule, boutons, noms d'accessibilité, double-clic, hauteur des
+  modules enroulés/déroulés, liste cachée —, `test_settings` +1, `tst_playeractions` +2 ; 31 tests au total, debug et release) **et par la vraie
+  appli hors écran** (harnais de capture retiré ; config isolée) : égaliseur enroulé + liste déroulée (896 px), les deux enroulés (652 px),
+  égaliseur masqué + liste (870 px), égaliseur déroulé + liste masquée (826 px) — hauteurs de fenêtre conformes au calcul ; rendu FR vu.
+  **Non vérifié à la main dans la vraie fenêtre (KDE Wayland) :** clic sur les boutons enrouler / fermer, double-clic sur la bande (chronométré en
+  QML, comme celui de la playlist), les entrées View ▸ Enrouler…, le redimensionnement réel de la fenêtre par KWin (la plateforme hors écran
+  ne le traite pas comme un compositeur), l'infobulle des boutons. Les chevrons `chevron-up/down` ont été écrits à la main au format Lucide
+  (pas de copie de la release sous la main : à comparer, voir `resources/icons/lucide/README.txt`).
+- Phase 6.1 : pas d'**animation** d'enroulement (la fenêtre change de hauteur d'un coup) ; pas de raccourci clavier pour enrouler ; le lecteur
+  principal ne s'enroule ni ne se masque (mini-lecteur : 6.3) ; la bande enroulée n'affiche que le nom du module. Un module masqué puis
+  réaffiché **garde** son état enroulé. Visible / enroulé restent des réglages isolés (`equalizer/*`, `playlist/*`) : 6.3 les remplace par la
+  disposition mémorisée. `minimumHeight` n'est plus lié à la hauteur des modules : avec le lien, la fenêtre grandissait de 178 px de trop
+  au déroulement d'un module (vu sur capture hors écran, corrigé ; l'ancien code d'affichage/masquage avait la même forme, défaut non reproduit : ADR-0027).
+- Phase 5.3 : **validée** (les points « non vérifié » ci-dessous restent à regarder à l'usage).
+- Phase 5.3 : **vérifié par tests automatisés** (`test_playlistfile` 22 cas — M3U/M3U8/PLS lus et écrits : chemins relatifs, UTF-8/Latin-1, BOM, CRLF, URL
+  `file:`, flux ignorés, antislash Windows, ordre des `FileN`, aller-retour de chaque format, écriture atomique, liste tronquée —, `test_mediafiles` +5
+  (playlist développée sur place, entrées inexistantes comptées, limites), `test_playercontroller` +6, `test_playlistmodel` +10 (4 tris, inverser,
+  mélanger, sélection et piste courante conservées, temps total en arrière-plan, export), `test_playlistpersistence` 8 cas (nouveau), `test_settings` +1,
+  `tst_playlistmodule` +4, `tst_playeractions` +1 ; 30 tests au total, debug et release) **et par la vraie appli hors écran**, avec une config isolée
+  (`XDG_CONFIG_HOME`) : `pulse music/mix.m3u8` (chemins relatifs, un fichier absent, un flux) met bien en file les 2 pistes existantes et écrit
+  `playlist.m3u8` ; une liste de 5 pistes dont une absente est restaurée au démarrage sans rien charger (ligne « Absent » conservée) ; shuffle +
+  repeat lus dans `pulse.ini` et affichés actifs ; captures FR à 360 px (en-tête Ajouter / Liste / Retirer, pied « 5 pistes … Total 0:04 »).
+  **Non vérifié à la main dans la vraie fenêtre (KDE Wayland) :** le bouton **Liste** et son menu (Enregistrer, Trier par ▸, Inverser, Mélanger) —
+  sa structure est testée en QML, pas son **rendu** (jamais capturé) —, le **dialogue Enregistrer** (portail KDE : extension par défaut `.m3u8`,
+  filtre M3U / PLS), Ctrl+S, l'ouverture d'une playlist par le dialogue **Ouvrir** et par **glisser-déposer**, la restauration de la vraie liste à
+  l'ouverture suivante, et **la lecture dans un autre lecteur** d'un fichier exporté (seul notre propre lecteur l'a relu). Les exports n'ont jamais
+  été ouverts dans Winamp / VLC / Dolphin.
+- Phase 5.3 : le **tri par titre ou par durée lit les tags de toutes les pistes non lues sur le thread UI** (quelques ms par fichier : un moment sur
+  une très longue liste, sans indicateur) ; le temps total est lu de la même façon par tranches de 5 ms toutes les 10 ms, donc il **monte
+  progressivement** après l'ouverture d'une grosse liste (terminé = plus de « + » après le total). Non mesuré sur 10 000+ pistes ni sur un partage
+  réseau (étape 8 : lecteur de tags asynchrone). Le tri « Titre » trie le texte affiché (« Artiste – Titre »), donc artiste puis titre ; il trie
+  toute la liste, pas la sélection ; pas de variante décroissante (« Inverser » après le tri).
+- Phase 5.3 : **la liste est restaurée, pas la piste en cours** ni la position ; rien n'est chargé au démarrage (Lecture commence en haut de la liste).
+  Les fichiers absents (disque non monté) **restent dans la liste** et sont sautés quand leur tour vient (message d'erreur). Un argument de ligne
+  de commande **remplace** toujours la liste, donc aussi le fichier `playlist.m3u8` (à revoir avec 10.4, associations de fichiers). L'ordre
+  d'un cycle de shuffle n'est pas conservé ; shuffle et repeat le sont (`playlist/shuffle`, `playlist/repeat`).
+- Phase 5.3 : format — un chemin du dossier de la playlist (ou en dessous) est écrit **relatif**, les autres en absolu ; `.m3u` et `.m3u8` sont
+  tous deux écrits en UTF-8 (un lecteur qui attend du Latin-1 pour `.m3u` verra mal les accents) ; les entrées-flux (`http://…`) sont ignorées à
+  la lecture ; un chemin avec saut de ligne est omis à l'écriture (signalé). Pas de champs M3U étendus (`#EXTALB`…), pas de choix relatif /
+  absolu en option, pas de commande « Vider la liste » (Tout sélectionner + Retirer). Le pied de liste ajoute **20 px** à la hauteur du module
+  (la fenêtre par défaut ≈ 1044 px avec tout affiché : voir la 5.1, la mise en page redimensionnable viendra en 6.x).
+- Phase 5.2 : **vérifié par tests automatisés** (`test_mediafiles` 10 cas — nouvelle bibliothèque `src/playlist/` : ordre naturel, fichiers avant
+  sous-dossiers, cachés, boucle de liens, limites, arguments —, `test_playercontroller` +7 cas `openMedia`/`addMedia`, `tst_playlistmodule` +3,
+  `tst_playeractions` +2 ; 28 tests au total, debug et release) **et par la vraie appli hors écran** : `pulse music file:///…/drop` a bien mis en
+  file 3 pistes (`Album A/2 two` avant `Album A/10 ten`, puis `Album B`) puis 2 d'un autre dossier (`cover.jpg` écarté) et lancé la lecture ;
+  capture de l'en-tête de liste (bouton « Add »). **Non vérifié :** (1) **le glisser-déposer depuis le gestionnaire de fichiers** — ni la livraison
+  par l'OS (Wayland/X11), ni le gestionnaire `MediaDropArea` : un glisser *interne* de Qt Quick n'atteint pas le `DropArea` sous `qmltestrunner`
+  (ni dans la vraie fenêtre hors écran), donc aucun test ne l'exerce, et les en-têtes privés de Qt ne sont pas installés pour injecter un
+  dépôt à la main ; (2) à la main dans la vraie fenêtre : bouton **Ajouter** et son menu, les **dialogues** Fichiers/Dossier (portail KDE : le
+  sélecteur de dossier en particulier), Ctrl+Shift+O/F/D, le cadre de dépôt, rendu **FR** (traductions ajoutées, non vues).
+- Phase 5.2 : le parcours d'un dossier se fait **sur le thread UI** (pas de lecture de tags pendant) ; un très gros dossier ou un partage réseau
+  lent fige la fenêtre le temps du parcours. Limites : 20 000 fichiers / 32 niveaux, message d'erreur si coupé (pas d'indicateur de progression).
+  Un dépôt **s'ajoute toujours à la fin** (pas d'insertion à l'endroit du dépôt, pas de remplacement) ; sur un lecteur vide, il lance la première
+  piste ajoutée. Les fichiers déposés sans extension audio sont écartés (pas ceux choisis dans un dialogue ou en ligne de commande).
+  Les dialogues ne se souviennent pas du dernier dossier d'une session à l'autre.
+- Phase 5.2 : **ligne de commande** `pulse [fichiers…]` : remplace la liste et lance la lecture ; pas d'`--enqueue` ni d'instance unique (un
+  second lancement ouvre une seconde fenêtre : `TODO(phase 10.4)`). Les URL non locales sont ignorées ; un `.m3u` en argument est lu depuis la 5.3.
+  L'aide `--help` n'est pas traduite.
+- L'avertissement `qrc:/MarqueeText.qml:73:5: QML SequentialAnimation: setPaused() cannot be used when animation isn't running` apparaît au
+  démarrage (avec ou sans argument) : il précède la phase 5.2 (anodin, à nettoyer avec le skin/animations, étape 11).
+- Phase 5.1 : **vérifié par tests automatisés** (`test_playqueue` +11 cas, `test_playercontroller` +9, `test_playlistmodel` 14 cas avec
+  `QAbstractItemModelTester`, `test_settings` +1, `tst_playlistmodule` 17 cas QML ; 27 tests au total, debug et release) **et par captures**
+  (module seul avec modèle simulé ; vraie appli hors écran avec 6 pistes réelles : titres/durées/tags, piste courante, sélection, ligne
+  d'insertion, rendu FR). Un harnais temporaire (retiré) a aussi piloté la **vraie appli** (vrai modèle C++ + vraie QML) : sélection, suppression,
+  glisser-déposer, clavier, Ctrl+A/Échap ont donné les bons résultats. Ce harnais a révélé un vrai défaut, corrigé : le singleton était exposé
+  à QML sous le nom `PlaylistModel` au lieu de `Playlist` (ADR-0024). **Non vérifié à la main dans la vraie fenêtre (KDE Wayland) :** clic,
+  Ctrl/Maj+clic, **double-clic** (chronométré en QML, voir ci-dessous), glisser-déposer à la souris (insertion, défilement automatique près des
+  bords), molette, barre de défilement, clavier réellement reçu par la liste (les flèches ne doivent plus changer le volume quand la liste a le
+  focus), bouton « Retirer », bascule Alt+E / bouton / Affichage ▸ Liste de lecture (redimensionnement de la fenêtre), rendu **FR** réel (les
+  traductions sont ajoutées et ont été vues sur la capture).
+- Phase 5.1 : la **vraie souris n'a pas été essayée** sur deux points précis : (1) sous un banc de test, `TapHandler.doubleTapped` ne se déclenche
+  jamais, d'où un double-clic chronométré en QML (`Qt.styleHints.mouseDoubleClickInterval`) ; (2) un clic sans mouvement ne doit pas activer le
+  `DragHandler` (vrai avec les événements de `QTest`, pas avec des `QMouseEvent` injectés à la main). Si l'un des deux se comporte mal à la main,
+  c'est là qu'il faut regarder (`qml/PlaylistModule.qml`, `tapAt` et `DragHandler`).
+- Phase 5.1 : **retirer la piste en cours ne l'arrête pas** (elle joue jusqu'au bout ; « suivant » va à celle qui la suivait ; aucune ligne n'est
+  surlignée). Activer/désactiver le mode aléatoire pendant ce temps oublie la place (la piste suivante est alors la première du nouvel ordre).
+  Aucun « annuler », pas de déplacement au clavier (Alt+flèches), pas de menu contextuel, pas de marque « fichier manquant ».
+- Phase 5.1 : les **tags (titre, artiste, durée) sont lus sur le thread UI** la première fois qu'une ligne est affichée (quelques ms par
+  fichier ; seules les lignes visibles). Un défilement rapide sur un partage réseau lent peut saccader ; la lecture asynchrone viendra avec la
+  bibliothèque (8.2). La durée vient du conteneur (estimation possible pour un MP3 VBR sans en-tête). Le temps total est affiché depuis la 5.3.
+- Phase 5.1 : la liste n'était pas persistée (faite en 5.3, ainsi que shuffle/repeat). On ne peut y ajouter des fichiers que par Fichier ▸ Ouvrir / Ajouter
+  (5.2 : boutons, glisser-déposer depuis le système, ligne de commande). Hauteur de la liste **fixe** (8 lignes) ; la fenêtre par défaut
+  fait maintenant ≈ 1024 px de haut avec tous les modules (trop pour un écran 768 px : masquer l'égaliseur ou la liste ; la mise en page
+  redimensionnable viendra en 6.x). `TODO(phase 6.1)` : le gestionnaire de modules remplace Alt+E / le bouton / l'entrée de menu.
+- Qt écrit ses messages (dont les `console.log` QML) dans le **journal systemd** quand `JOURNAL_STREAM` est défini (cas ici) : lancer l'appli avec
+  `QT_FORCE_STDERR_LOGGING=1` pour les voir dans le terminal.
+- Phase 4.3 : **vérifié par tests automatisés** (`test_equalizerpresets` 25 cas, `test_equalizercontroller` 29 cas (+13), `tst_equalizermodule`
+  22 cas (+11) ; 25 tests au total, debug et release) **et par captures hors écran** (module seul, contrôleur simulé : repos, menu PRESETS,
+  dialogue d'enregistrement, textes FR à 360 px) ; l'appli démarre sans erreur QML. **Non vérifié à la main dans la vraie fenêtre :** clic sur
+  PRESETS, ouverture du menu et des sous-menus, choisir/enregistrer/supprimer un preset, saisie du nom (clavier, Entrée, Échap), **suspension des
+  raccourcis « lettre » pendant la saisie** (testée en QML seulement par la propriété `popupOpen`, pas par une vraie frappe dans `Main.qml`),
+  écriture réelle de `~/.config/PULSE/eq-presets.json`, rendu **FR** réel (traductions ajoutées, non vues dans l'appli). **Les presets n'ont jamais
+  été écoutés** : leurs valeurs sont des courbes raisonnables écrites à la main (au plus +8 dB, aigus ≤ +6 dB), mesurées (AUTO a de la marge,
+  aucune n'est tronquée par les curseurs) mais pas jugées à l'oreille — à ajuster dans `kBuiltIn` (`src/settings/EqualizerPresets.cpp`).
+- Phase 4.3 : choisir un preset **allume l'égaliseur** (ON) et laisse AUTO tel quel ; un preset = préampli (celui de l'utilisateur, pas celui d'AUTO)
+  + 10 gains. Le preset en cours est **déduit** des gains (« Preset : Rock » / « Personnalisé » dès qu'on touche un curseur), pas mémorisé.
+  Presets utilisateur : `eq-presets.json` à côté de `pulse.ini` (écrit à chaque changement, atomique ; fichier corrompu → `.bad`), noms uniques sans
+  tenir compte de la casse (même nom = remplacé, l'interface le dit), 40 caractères, 200 presets au plus. Un preset utilisateur peut porter le nom d'un
+  preset intégré. **Pas de** renommage, de confirmation avant suppression, d'import/export (`.eqf`), ni de preset par morceau (étape 8) : voir ADR-0023.
+- Phase 4.3 : la **ligne d'état de l'EQ passe sous les boutons** (en français « Réinitialiser » + PRESETS ne laissaient que « Pres… » à 360 px) ;
+  le module est **14 px plus haut** (la fenêtre aussi, par défaut) et l'astuce « double-clic = remise à zéro » n'est plus affichée (le geste existe toujours).
+- Phase 4.2 : **vérifié par tests automatisés** (`test_equalizercontroller` 16 cas, `test_settings` +2, `tst_equalizermodule` 11 cas,
+  `tst_pulseslider` +7 pour le mode vertical, `tst_playeractions` +2 ; 24 tests au total, debug et release) **et par captures** (KDE
+  Wayland : ON/AUTO, éteint + AUTO, valeurs restaurées depuis `pulse.ini`, rendu FR). **Non vérifié à la main dans la vraie fenêtre :
+  glisser un curseur à la souris, molette, clavier, double-clic, boutons ON/AUTO/Réinitialiser, infobulles, Alt+G, bascule du module
+  (le redimensionnement de la fenêtre à la bascule) ; la sauvegarde `changed()` → `Settings` → fichier n'est testée qu'en pièces
+  (contrôleur, `Settings`), pas de bout en bout ; et l'effet **n'a jamais été écouté** (le DSP est validé par mesure, 4.1).**
+- Phase 4.2 : **AUTO = préampli automatique** (moins le plus fort renforcement des bandes), pas l'AUTO de Winamp (preset par morceau) : voir
+  ADR-0022. Ce n'est pas un limiteur et il s'arrête à −20 dB (toutes les bandes à +12 dB = +21 dB : 1 dB de trop) ; un morceau déjà proche
+  de 0 dBFS peut encore écrêter sur ses transitoires. Le curseur de préampli est désactivé tant que AUTO est actif.
+- Phase 4.2 : la **courbe** montre les bandes **sans** le préampli, dans l'espace des curseurs (pas un axe de fréquences linéaire/log) ;
+  calculée à la fréquence d'échantillonnage de la sortie à l'instant du réglage (non recalculée si la sortie change : écart négligeable).
+  Au-delà de ±12 dB elle est coupée à la bordure du cadre (le cumul des bandes voisines peut dépasser +12 dB).
+- Phase 4.2 : **plage ±12 dB fixe** (le moteur accepte ±20 ; une plage configurable viendra avec le dialogue d'options). **Bouton PRESETS : voir 4.3.** Module **empilé sous le lecteur**, bouton `sliders-vertical` + Affichage ▸ Égaliseur + Alt+G ; la fenêtre grandit/rétrécit
+  de la hauteur du module (hauteur par défaut ≈ 798 px avec l'EQ depuis 4.3, 600 sans) ; `TODO(phase 6.1)` : le gestionnaire de modules remplace tout cela.
+  `equalizer/visible` est enregistré (affiché par défaut). L'EQ est **persisté** (`equalizer/*`, écrit 400 ms après le dernier changement).
+- Phase 4.1 : l'égaliseur avait **aucune commande dans l'interface** : c'est fait en 4.2 (voir ci-dessus). Tests de 4.1 : `test_equalizer`,
+  20 tests : niveaux mesurés au sinus = réponse analytique à ±0,05 dB à 44,1 / 48 / 96 kHz, bit-exact
+  si éteint, pas de clic à l'allumage/extinction ni au changement de gain, prise d'analyse après EQ.
+- Phase 4.1 : **pas de protection contre l'écrêtage** dans le moteur (pas de limiteur) : un gain positif (préampli + bandes) peut dépasser
+  0 dBFS et le périphérique écrête. En 4.2, l'option AUTO compense le cas évident (voir ci-dessus). Les bandes se **cumulent**
+  (filtres en série) : toutes les bandes à +12 dB donnent ≈ +21 dB vers 620 Hz (le Q de chaque bande suit l'espacement de ses voisines,
+  ADR-0021, ce qui évite +27 dB aux aigus qu'aurait donné un Q unique).
+- Phase 4.1 : plage **±20 dB** acceptée par le moteur (bornée), l'interface propose ±12 dB (4.2). Une bande dont le centre dépasse
+  0,45 × fréquence d'échantillonnage est ignorée (16 kHz à 32 kHz d'échantillonnage) ; sans effet sur les sorties usuelles (≥ 44,1 kHz).
+- Phase 4.1 : éteint par défaut ; persisté depuis 4.2. Coût mesuré : ≈ 0,55 % d'un cœur (10 s d'audio stéréo 48 kHz en
+  56 ms, build debug, EQ allumé avec 10 bandes) ; rien quand éteint.
+- Phase 3.4 : **CPU mesuré** (build release, KDE Wayland, lecture d'un FLAC 48 kHz, 15 s) ≈ **5,5 % d'un cœur** avec barres ou oscilloscope,
+  ≈ 2,5-3,4 % visualisation éteinte (décodage + sortie + compteur) : l'affichage coûte ≈ 2-3 %. C'est **juste au-dessus de la cible de 5 %**
+  du cahier des charges (mesure sur cette machine, non rapportée à une « machine moyenne ») ; l'optimisation est reportée à 11.1
+  (piste : 30 Hz, ou ne pas redessiner toute la fenêtre vitrée à chaque image). En debug : ≈ 8,6 %.
+- Phase 3.4 : l'**oscilloscope est un mixage mono, avant volume** : un morceau calme donne un trait presque plat (pas d'auto-gain).
+  Pas d'option pour le nombre de barres / les crêtes (skin 7.x, dialogue d'options). Le test de rendu à l'écran
+  (`test_spectrumview`, 2 cas) **n'est exécuté que sur un affichage réel** : sauté sous `QT_QPA_PLATFORM=offscreen` (CI), le moteur
+  logiciel de Qt ne dessinant pas les nœuds de géométrie personnalisés. Vérifié visuellement (captures, KDE Wayland) : barres + crêtes,
+  oscilloscope, éteint (texte « Visualisation désactivée »). **Clic/clavier sur la zone non automatisé** (à valider à la main) ;
+  le chemin `source: Spectrum` n'a pas de test automatisé propre (vérifié par capture).
+- Phase 2.5 : le spectre est calculé sur l'audio **au niveau du callback**, donc en avance de la latence du périphérique (quelques
+  dizaines de ms) sur ce qu'on entend ; non compensé. Après un changement de sortie, une fenêtre d'analyse à l'ancienne fréquence
+  peut s'afficher un instant. FFT sur un mixage **mono** (pas de spectre/oscilloscope par canal).
+- Phase 2.5 : réglages (nombre de barres, taille FFT, plage de fréquences, lissage) = propriétés de `Spectrum`, **non persistées**
+  (elles viendront avec le skin / les options, 3.4 et 7.x). Pas de peak-hold ni de dégradé : c'est du dessin (3.4). Le banc de test
+  de `Main.qml` ne dessine que de simples barres.
+- Phase 2.5 : coût mesuré de l'analyse seule ≈ 8 µs par pas (FFT 2048, 64 barres, 100 pas/s ⇒ < 0,1 % d'un cœur) ; le coût total
+  avec rendu QML n'est **pas mesuré** (le spectre réel arrive en 3.4).
+- Phase 2.4 : changer de sortie **interrompt brièvement** le son (fermeture de l'ancien périphérique → ouverture du nouveau →
+  réouverture du fichier à la nouvelle fréquence, ADR-0014) ; la piste suivante préparée est préparée de nouveau. Pas de
+  « make-before-break » (échoue sur les backends qui n'ouvrent pas deux flux sur un même périphérique).
+- Phase 2.4 : sur cette machine (PipeWire/PulseAudio, 2 sorties) les deux sorties tournent à 48 kHz : **le changement de fréquence
+  d'échantillonnage n'est testé que sur le moteur « manuel »** (même code de reconstruction, sans périphérique), pas encore sur du
+  matériel à fréquences différentes.
+- Phase 2.4 : la détection de **périphérique perdu** (`outputLost()` → repli sur la sortie par défaut) n'a **pas été vérifiée avec un
+  vrai débranchement** (impossible ici). Le repli n'est pas persisté : la sortie choisie est reprise au prochain démarrage si elle est là.
+- Phase 2.4 : la liste des sorties est relue à la demande (`refreshOutputDevices()`, appelé à l'ouverture de la liste), pas sur
+  événement de branchement. Chemin Windows (identifiants WASAPI) non testé : à valider en 11.2.
+- Phase 2.4 : la sortie choisie est **persistée** (`audio/outputDevice`) ; si elle est absente au démarrage, la sortie par défaut est
+  utilisée, la préférence est conservée et le banc de test l'indique. Seul un choix explicite écrase la préférence.
+- Phase 2.2 : mises en garde précision — seek au milieu d'un fichier précis à ≈ 25 ms (Ogg) / ≈ 60 ms (WMA) près ; seek à 0 exact (réouverture).
+- Phase 2.3 : padding — le nombre de frames décodées est celui de FFmpeg (identique au CLI `ffmpeg`) : exact pour MP3, FLAC, Opus ;
+  corrigé pour M4A (coupe à la durée déclarée) et la durée Opus (sans pré-skip). Vorbis (−3 ms) et WMA (−25 ms) sont courts **dans
+  les fichiers** eux-mêmes. Correctif M4A validé sur la fixture seulement : **à vérifier avec de vrais fichiers iTunes/Apple**.
+- Phase 2.3 : la piste suivante est ouverte sur le thread UI (quelques ms, ≥ 1 s d'audio déjà en tampon). Une piste suivante illisible
+  n'est signalée qu'à son tour (puis sautée) ; l'enchaînement avant elle n'est alors pas gapless (petit blanc).
+- Phase 2.3 : si l'on change shuffle/repeat/file alors que le moteur est déjà engagé sur la piste suivante (≤ 1,4 s avant la fin, ou
+  toute piste plus courte que le tampon), l'engagement est respecté ; le changement s'applique à la piste d'après.
+- Phase 2.3 : shuffle/repeat persistés depuis la 5.3 (ancienne limite : « non persistés ») ; pas de « Play next » (étape 5) ; pas de crossfade.
+- Phase 2.3 : `main.cpp` force `QT_QPA_PLATFORMTHEME=xdgdesktopportal` (Linux, si non défini) : sans cela le dialogue QML de repli de Qt n’autorise pas la multi-sélection sous KDE.
+- Phase 2.3 : un fichier illisible rencontré en avançant est sauté, l'erreur de la dernière tentative seule est affichée.
+- Phase 2.2 : les propriétés affichées (kb/s, kHz, canaux) viennent de TagLib ; un format que TagLib ne connaît pas (mais FFmpeg si)
+  joue sans ces infos (affichées vides). Tags lus sur le thread UI à l'ouverture (rapide ; asynchrone avec la bibliothèque, 8.2).
+- Phase 2.2 : chemin Windows (vcpkg `ffmpeg` + `taglib`, `find_package(FFMPEG)` / `TagLib::tag`) écrit mais **jamais compilé** : à valider en 11.2/CI.
+  La première CI doit aussi installer FFmpeg/TagLib sur Ubuntu (ajouté à `ci.yml`, non testé).
+- Phase 2.2 : formats utilisables = ce que FFmpeg décode (MP3, FLAC, Ogg/Vorbis, Opus, AAC/M4A, WMA, ALAC, APE, WavPack, WAV, AIFF, MKA…) ;
+  ceux de la boîte « Ouvrir » sont listés dans `Main.qml` (banc de test).
+- La CI GitHub (Linux + Windows) est écrite mais **n'a pas encore tourné** (pas de dépôt distant). Premier run à surveiller.
+- Le build Windows n'est pas testé localement (inclut `DwmWindowEffects`, jamais compilé : à valider en phase 11.2).
+- Phase 1.2 : le backend KWin (`KWinWindowEffects`) n'est compilé que si `KF6WindowSystem` est installé (optionnel).
+- Pas d'ombre portée autour de la fenêtre (décision ADR-0008) ; les tokens `shadow*` serviront aux modules (étape 6).
+- Phase 3.1 : icônes **Lucide** (SVG, ISC) teintées par `IconProvider` (`image://pulse-icons/<nom>?color=<rrggbb>`) ; le plugin Qt
+  d'images **`qsvg` doit être déployé** avec l'appli (Windows : `windeployqt` ; RPM/Flatpak : dépendance `qt6-qtsvg`, à noter en 11.3).
+  `Qt6Svg-devel` n'est **pas** requis pour compiler. Pas d'infobulles sur les boutons-icônes (menus/raccourcis en 3.5) : seul le nom
+  d'accessibilité existe.
+- Phase 3.1 : les bascules **EQ / PL / ML** du lecteur ne sont pas là (modules inexistants : 4.2, 5.1, 8.3, gérés par 6.1).
+  Les zones « affichage » (3.2/3.4) et « seek » (3.3) du `PlayerModule` sont des cadres vides de taille définitive.
+  Shuffle/repeat persistés depuis la 5.3. Vérifié visuellement (captures) : état repos, lecture, pause, shuffle/repeat actifs ;
+  **clic souris/clavier sur chaque bouton non automatisé** (à valider à la main).
+- Phase 3.2 : polices **Inter** (Regular, SemiBold) et **JetBrains Mono** (Medium, Bold) **embarquées** (OFL 1.1, `resources/fonts/`,
+  `THIRD_PARTY.md`, ADR-0017). Un skin qui nommerait une autre famille retombe sur la police système si elle n'est pas installée.
+- Phase 3.2 : le titre défilant ne bouge que si le texte dépasse **et** que la lecture est en cours (figé en pause, à l'arrêt,
+  fenêtre réduite). Pas de fondu sur le bord : le texte est coupé net. L'option « réduire les animations » n'existe pas encore
+  (étape 11) : le défilement devra la respecter. Le clic sur le compteur est persisté (`display/showRemainingTime`).
+- Phase 3.2 : « kbps / kHz / canaux » viennent de TagLib (voir 2.2) : débit **moyen** du fichier (pas instantané), vide si TagLib ne
+  connaît pas le format. Les kHz s'écrivent avec un point (`44.1`) dans toutes les langues. Titre = « Artiste – Titre » ; sans tag,
+  nom du fichier. Vérifié visuellement (captures, KDE Wayland) : repos, lecture, défilement, restant, heures, mono, pause ;
+  **clic/clavier sur le compteur non automatisé** (à valider à la main) ; rendu **FR des nouvelles chaînes non vérifié visuellement**.
+- Phase 3.3 : volume = **position du bouton** (gain = bouton², ADR-0018) ; défaut **0,8** (gain 0,64 ≈ −4 dB) à la première
+  installation. Volume/balance sont écrits sur disque 400 ms après le dernier changement (ou à la fermeture) : un plantage dans
+  cette fenêtre perd le dernier réglage. Le seek se fait au **relâchement** (le compteur affiche la cible pendant le glissement) ;
+  chercher tout au bout d'une piste passe à la suivante. Le clic sur les curseurs et le glisser ont été validés par des tests QML
+  automatisés (`tests/qml`, `PulseSlider` seul) et la restauration au démarrage par capture (KDE Wayland) ; **glisser à la souris
+  dans la vraie fenêtre, molette et clavier dans l'appli non vérifiés à la main**. Pas de bouton muet ni d'infobulle (3.5).
+  Les EQ/PL/ML et le spectre (3.4) ne sont pas touchés. `qmltestrunner` requis pour le test QML (`qt6-qtdeclarative-devel`),
+  sinon il est ignoré avec un message.
+- Phase 3.5 : barre de menus (File/Play/Options/View/Help) sur **sa propre ligne** sous la barre de titre (en français les 5 titres + les 3
+  boutons de fenêtre ne tiennent pas sur 360 px), menus Qt Quick Controls « Basic » thémés, **dans la fenêtre** (ADR-0020). Raccourcis style
+  Winamp : Z X C V B, S, R, ←/→ (±5 s), ↑/↓ (volume ±5 %), M (muet), Ctrl+O / Ctrl+Shift+O / Ctrl+T / Ctrl+M / F11 / F1 / Ctrl+Q ; liste dans
+  Help ▸ Keyboard shortcuts. Infobulles (nom + raccourci) sur tous les boutons-icônes. **Muet** ajouté (`PlayerController.muted`, non persisté).
+  La langue, la sortie audio et « réduire la transparence » ont quitté le banc de test pour Options / View. Vérifié par tests QML automatisés
+  (`tests/qml/tst_playeractions.qml`, stubs de `Pulse.Ui`) et par captures hors écran (rendu réel : menus, sous-menus, dialogues) ;
+  **non vérifié à la main dans la vraie fenêtre (KDE Wayland) : ouverture des menus à la souris, mnémoniques Alt+lettre, infobulles, raccourcis
+  réellement reçus par la fenêtre**. Le rendu **FR** des menus n'a pas été vu (traductions ajoutées, non capturées).
+- Phase 3.5 : pas de « Toujours au premier plan » (ignoré par KWin/Wayland, recréerait la fenêtre) ni d'entrées afficher/masquer EQ/PL/ML ni
+  (modules absents : `TODO(phase 6.1)` dans `PlayerMenuBar.qml` ; « Skins… » est venu en 7.2). Touches multimédia / raccourcis globaux : 10.4.
+  Le plugin `QtQuick.Controls.Basic` doit être déployé (Windows : `windeployqt` ; RPM/Flatpak : `qt6-qtdeclarative`, à noter en 11.3).
+- Phase 1.4 : fichier de préférences corrompu → renommé en `pulse.ini.bad` et réinitialisé (QSettings refuse sinon de réécrire).
+- Phase 1.4 : langue / transparence / id de skin / sortie / compteur / volume / balance sont persistés ; EQ, disposition… le seront par leurs étapes (via `Settings`).
+- Contenu de `Main.qml` = diagnostic temporaire (backend, flou, thème, langue, transparence + **banc de test audio** des 2.1-2.3 :
+  Ouvrir… (multi-sélection)/Préc./Lecture/Stop/Suiv./±10 s/Aléatoire/Répéter/volume/balance/sortie audio en liens texte). Remplacé par l'UI de l'étape 3.
+- Phase 2.1 : formats limités à **WAV / FLAC / MP3** (décodeurs intégrés à miniaudio) ; le reste (Ogg, Opus, AAC…) = phase 2.2.
+  La durée MP3 sans en-tête de longueur est calculée au chargement (peut coûter quelques dizaines de ms sur un gros fichier).
+- Phase 2.1 : `load()` ouvre le fichier sur le thread UI (bloquant brièvement) ; à déplacer en asynchrone si besoin (réseau).
+- Phase 2.1 : ouverture par ligne de commande = 5.2. (Volume/balance : persistés depuis la 3.3.)
+- Phase 2.1 : le périphérique reste ouvert (silencieux) tant qu'un fichier est chargé.
+- Phase 2.1 : vcpkg sans `builtin-baseline` (à figer en phase 11.2).
+- CI : `Qt6LinguistTools` doit être fourni par `install-qt-action` (à vérifier au premier run).
+- Le `.ts` est maintenu avec `lupdate` ; l'éditeur VS Code le prend pour du TypeScript et affiche de fausses erreurs (ignorer).
+
+- Phase 8.1 : base **SQLite via Qt Sql** (pilote `QSQLITE`, aucune dépendance nouvelle ; `Qt6::Sql` ajouté à `find_package`). Nouvelle bibliothèque `pulse_library` (`src/library/`) : `LibrarySchema` (migrations, v1 = `folders`, `tracks`, `play_history`
+  + 8 index) et `LibraryDatabase` (ouverture, WAL, clés étrangères, migrations atomiques, récupération d'un fichier endommagé en `.bad`, refus d'une base plus récente). **Pas encore branchée dans l'appli** (`main.cpp` inchangé) : le premier
+  consommateur est le scanner (8.2). Fichier : `~/.local/share/pulse/library.db` (`%LOCALAPPDATA%\PULSE\library.db`). Décisions : ADR-0035.
+- Phase 8.1 : vérifié par `test_librarydatabase` (23 cas, 30 exécutions de suite sans échec, dont une course de 2 threads sur la même base neuve) et la suite complète (43 tests). **Non vérifié** : Windows (pilote `qsqlite` à déployer, `windeployqt`) ;
+  la charge à 50 000 pistes (8.5) ; la version SQLite embarquée par Qt sur Windows (FTS5 requis en 8.4 : à vérifier alors).
+- Phase 8.1 : **consigne pour 8.2** — un tag inconnu se lie par `""` (jamais une `QString` nulle : elle devient `NULL` et les colonnes `NOT NULL` refusent la ligne) et `0` pour les nombres.
+
+## Prochaine action
+Valider la phase 8.1 : `cmake --build build/debug && ctest --preset debug` (43 tests ; nouveau : `test_librarydatabase`, 23 cas). Il n'y a **rien à voir dans l'appli** (aucune UI ni câblage avant 8.2/8.3).
+À la main, si souhaité : lire le schéma dans `src/library/LibrarySchema.cpp` et ADR-0035 ; `sqlite3 <fichier>` n'existe qu'après l'ouverture par du code (les tests utilisent des dossiers temporaires).
+Ensuite : **8.2** (scanner de dossiers en arrière-plan, incrémental, lecture des tags via `pulse_metadata`, écriture dans `tracks`).

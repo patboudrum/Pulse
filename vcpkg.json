@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "pulse",
+  "version-string": "0.1.0",
+  "description": "PULSE - a modern, skinnable desktop media player",
+  "dependencies": [
+    "miniaudio",
+    "kissfft",
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": [
+        "avcodec",
+        "avformat",
+        "swresample"
+      ],
+      "platform": "windows"
+    },
+    {
+      "name": "taglib",
+      "platform": "windows"
+    },
+    {
+      "name": "zlib",
+      "platform": "windows"
+    }
+  ]
+}
