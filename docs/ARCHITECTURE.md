@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 8.2** (library folder scanner).
+> Living document, updated at the end of each phase. Current state: **phase 8.3** (library module).
 
 ## 1. Stack
 
@@ -34,11 +34,11 @@ src/metadata/    tag + audio-property reader (TagLib), Qt-free              [exi
 src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exists: PlayQueue]
 src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
                  (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
-src/library/     SQLite database: schema, migrations, connection, folder scanner (Qt Core + Sql; tags via pulse_metadata); later queries, covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner; step 8, 9]
+src/library/     SQLite database: schema, migrations, connection, folder scanner, queries (Qt Core + Sql; tags via pulse_metadata); later search, covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery; step 8, 9]
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
-src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, DisplayFormat, Fonts]
+src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, DisplayFormat, Fonts]
 qml/             QML components (flat): Main, TitleBar, PlayerModule, EqualizerModule, ModuleHeader, IconButton, ... [exists]
 resources/       translations/ (pulse_fr.ts), icons/lucide/ (SVG), fonts/ (Inter, JetBrains Mono; OFL) [exists]
 skins/           built-in skins (docs/skin-template = the model)            [exists: pulse-glass-dark, pulse-neon, pulse-light, pulse-retro]
@@ -192,7 +192,7 @@ LibraryDatabase open(path):  driver? → mkdir → open → read user_version (h
                              → applyMigrations(): per step  BEGIN IMMEDIATE → re-read user_version → statements → user_version=N → COMMIT
 ```
 
-- **One `LibraryDatabase` (= one connection) per thread** on the same file: the scanner (8.2) writes, the UI reads (WAL). Not wired into `main` yet.
+- **One `LibraryDatabase` (= one connection) per thread** on the same file: the scanner (8.2) writes, the UI reads (WAL).
 - `tracks` is denormalised on purpose (artist / album are text columns, `COLLATE NOCASE`; unknown = `''` / `0`, never-played = `NULL`); the Artist → Album tree is a `GROUP BY` served by an index.
   `play_history` holds each play; `tracks.play_count` / `last_played_at` are the totals the "most played" / "recent" views sort by.
 - A database from a newer PULSE is refused untouched (`DatabaseError::NewerSchema`); a failed step is rolled back (`MigrationFailed`).
@@ -212,6 +212,27 @@ scanFolder: load known rows of the folder → walk the tree (files, then sub-fol
 
 - `FolderScan` (synchronous, no threads) and `LibraryFolders` are plain functions on a `QSqlDatabase`, tested without a thread; `LibraryScanner` only adds the thread, the queue and the signals.
 - Requests run in order; `cancel()` stops the running scan and voids the queued ones (not a `removeFolder`, not requests made afterwards). The destructor cancels, waits and closes the connection in the worker thread.
+
+### Library module (phase 8.3, ADR-0037)
+
+```
+main.cpp:  LibraryController library(player, LibraryDatabase::defaultPath())   (after the player it plays through) ; library.start() once the QML is loaded
+                                    │ owns                                  │ owns
+                         LibraryScanner (8.2, own thread)        LibraryDatabase (UI connection: reads only)
+folder dialog ─ Library.addFolder(url) ─▶ scanner.addFolder ─▶ folderAdded ─▶ folderNotice(kind, path, merged) ─▶ LibraryModule status line
+scanner.libraryChanged ─▶ (500 ms coalescing timer) ─▶ reloadAll() ─▶ queryFolders / queryArtists / queryAlbums / queryTracks (LibraryQuery)
+                                                                         ─▶ LibraryEntryModel ×3 (sources · artists · albums) · LibraryTrackModel
+LibraryModule  sources ─▶ artists ─▶ albums ─▶ tracks      selectSource / selectArtist / selectAlbum (row, 0 = "all"); each narrows what is below
+               Play / double-click / Enter ─▶ Library.playSelected() ─▶ PlayerController.openMedia(urls)    (replaces the playlist, starts it)
+               Add to playlist            ─▶ Library.addSelected()  ─▶ PlayerController.addMedia(urls)
+Settings.libraryVisible / libraryShaded / moduleOrder ("library" third) ─▶ Main.qml (stack height, DetachedWindow "library") · PlayerModule ML button · View ▸ Library / Alt+L
+```
+
+- `LibraryQuery` is plain functions on a `QSqlDatabase` (Qt Core + Sql), unit-tested on an in-memory database. Tracks flagged `missing` are never listed. The *artist* of a track is its album artist when the tags give one, else its artist (so a
+  compilation is one entry); names are grouped case-insensitively by SQL and **sorted with `QCollator`** (ranks computed on the distinct names, then integer sorts: 20 000 tracks in ~50 ms).
+- `LibraryEntryModel` (read-only rows with a `kind` of "all" / "unknown" / "item": the module words the first two) serves the three small lists; `LibraryTrackModel` serves the table, with the playlist's click / Ctrl / Shift selection,
+  kept across reloads by track id. `LibraryController` keeps the choices as *names* and ids (not rows), so a reload that moves rows keeps the choice, and a choice that no longer exists falls back to "all".
+- `LibraryModule.qml` owns no state but the table cursor; `LibraryPane.qml` is one of the small lists. The folder dialog belongs to `Main.qml` (the module only asks), like the playlist's file dialogs.
 
 ### Internationalisation (phase 1.3)
 

@@ -34,6 +34,8 @@ const QString kKeyEqualizerVisible = QStringLiteral("layout/equalizerVisible");
 const QString kKeyEqualizerShaded = QStringLiteral("layout/equalizerShaded");
 const QString kKeyPlaylistVisible = QStringLiteral("layout/playlistVisible");
 const QString kKeyPlaylistShaded = QStringLiteral("layout/playlistShaded");
+const QString kKeyLibraryVisible = QStringLiteral("layout/libraryVisible");
+const QString kKeyLibraryShaded = QStringLiteral("layout/libraryShaded");
 const QString kOldKeyEqualizerVisible = QStringLiteral("equalizer/visible");
 const QString kOldKeyEqualizerShaded = QStringLiteral("equalizer/shaded");
 const QString kOldKeyPlaylistVisible = QStringLiteral("playlist/visible");
@@ -234,6 +236,8 @@ void Settings::load() {
     m_equalizerShaded = layoutFlag(kKeyEqualizerShaded, kOldKeyEqualizerShaded, m_equalizerShaded);
     m_playlistVisible = layoutFlag(kKeyPlaylistVisible, kOldKeyPlaylistVisible, m_playlistVisible);
     m_playlistShaded = layoutFlag(kKeyPlaylistShaded, kOldKeyPlaylistShaded, m_playlistShaded);
+    m_libraryVisible = parseBool(m_store->value(kKeyLibraryVisible), m_libraryVisible);
+    m_libraryShaded = parseBool(m_store->value(kKeyLibraryShaded), m_libraryShaded);
     if (const QString mode = m_store->value(kKeyLayoutMode).toString().trimmed().toLower();
         layoutModes().contains(mode)) {
         m_layoutMode = mode;
@@ -439,7 +443,7 @@ void Settings::setRepeat(int mode) {
 }
 
 QStringList Settings::defaultModuleOrder() {
-    return {QStringLiteral("equalizer"), QStringLiteral("playlist")};
+    return {QStringLiteral("equalizer"), QStringLiteral("playlist"), QStringLiteral("library")};
 }
 
 QStringList Settings::sanitizedModuleOrder(const QStringList& order) {
@@ -456,6 +460,32 @@ QStringList Settings::sanitizedModuleOrder(const QStringList& order) {
         }
     }
     return result;
+}
+
+bool Settings::libraryVisible() const {
+    return m_libraryVisible;
+}
+
+void Settings::setLibraryVisible(bool visible) {
+    if (visible == m_libraryVisible) {
+        return;
+    }
+    m_libraryVisible = visible;
+    store(kKeyLibraryVisible, m_libraryVisible);
+    emit libraryVisibleChanged();
+}
+
+bool Settings::libraryShaded() const {
+    return m_libraryShaded;
+}
+
+void Settings::setLibraryShaded(bool shaded) {
+    if (shaded == m_libraryShaded) {
+        return;
+    }
+    m_libraryShaded = shaded;
+    store(kKeyLibraryShaded, m_libraryShaded);
+    emit libraryShadedChanged();
 }
 
 QStringList Settings::moduleOrder() const {

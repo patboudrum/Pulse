@@ -1,5 +1,6 @@
 #include "audio/AudioEngine.h"
 #include "core/AppInfo.h"
+#include "library/LibraryDatabase.h"
 #include "playlist/MediaFiles.h"
 #include "settings/EqualizerPresets.h"
 #include "settings/Settings.h"
@@ -8,6 +9,7 @@
 #include "ui/Fonts.h"
 #include "ui/IconProvider.h"
 #include "ui/LanguageManager.h"
+#include "ui/LibraryController.h"
 #include "ui/PlayerController.h"
 #include "ui/PlaylistModel.h"
 #include "ui/PlaylistPersistence.h"
@@ -125,6 +127,11 @@ int main(int argc, char* argv[]) {
         QFileInfo(settings.filePath()).absoluteDir().filePath(QStringLiteral("playlist.m3u8")));
     playlistFile.restore();
 
+    // The media library (QML singleton `Library`): the folders the user watches, scanned in the
+    // background, and the lists the library module shows. Declared after the player, which it
+    // plays through, so it is destroyed first (it stops its scanner thread then).
+    pulse::ui::LibraryController library(player, pulse::library::LibraryDatabase::defaultPath());
+
     // The spectrum feed (QML singleton `Spectrum`): idle until a view sets `Spectrum.enabled`.
     // Declared after the player, so it is destroyed first.
     pulse::ui::SpectrumProvider spectrum(player);
@@ -172,6 +179,10 @@ int main(int argc, char* argv[]) {
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("Pulse", "Main");
+
+    // What the library knew is listed, and the watched folders are looked at again for new, changed
+    // and removed files (in the background; cheap when nothing changed).
+    library.start();
 
     // Files and folders named on the command line replace the (empty) playlist and start playing.
     // Relative paths are taken from the directory the command was run in. TODO(phase 10.4): a

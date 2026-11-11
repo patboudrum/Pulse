@@ -9,6 +9,7 @@ QtObject {
     property color pressed: "#55ffffff"
     property color border: "#33ffffff"
     property color solidTint: "#14141c"
+    property color insetTint: "#33000000"
     property color glassTint: "#cc14141c"
     property int resizeGrip: 6
     property string fontFamily: "sans"

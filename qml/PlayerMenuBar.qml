@@ -126,8 +126,10 @@ MenuBar {
         }
         PulseMenuItem { action: root.actions.equalizer }
         PulseMenuItem { action: root.actions.playlist }
+        PulseMenuItem { action: root.actions.library }
         PulseMenuItem { action: root.actions.shadeEqualizer }
         PulseMenuItem { action: root.actions.shadePlaylist }
+        PulseMenuItem { action: root.actions.shadeLibrary }
         PulseMenuItem { action: root.actions.reduceTransparency }
         PulseMenuItem { action: root.actions.skins }
         PulseMenuSeparator {}

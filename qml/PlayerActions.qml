@@ -18,7 +18,7 @@ Item {
     readonly property real seekStep: 5       // seconds
     readonly property real volumeStep: 0.05  // knob position
     readonly property bool hasTracks: PlayerController.hasMedia || PlayerController.queueLength > 0
-    // The modules (equalizer, playlist) exist in the stacked window and in their own windows (detached): the
+    // The modules (equalizer, playlist, library) exist in the stacked window and in their own windows (detached): the
     // mini-player has none.
     readonly property bool stacked: Settings.layoutMode !== "mini"
     // The layout the mini-player goes back to: the last one that was not the mini-player.
@@ -70,8 +70,10 @@ Item {
     property alias reduceTransparency: reduceTransparencyAction
     property alias equalizer: equalizerAction
     property alias playlist: playlistAction
+    property alias library: libraryAction
     property alias shadeEqualizer: shadeEqualizerAction
     property alias shadePlaylist: shadePlaylistAction
+    property alias shadeLibrary: shadeLibraryAction
     property alias miniPlayer: miniPlayerAction
     property alias detached: detachedAction
     property alias minimize: minimizeAction
@@ -230,7 +232,7 @@ Item {
         checked: Settings.reduceTransparency
         onToggled: Settings.reduceTransparency = checked
     }
-    // Show / hide and shade of the stacked modules. TODO(phase 8.3): the library module joins them.
+    // Show / hide and shade of the stacked modules.
     PulseAction {
         id: equalizerAction
         text: qsTr("Equalizer")
@@ -249,6 +251,15 @@ Item {
         enabled: root.stacked
         onToggled: Settings.playlistVisible = checked
     }
+    PulseAction {
+        id: libraryAction
+        text: qsTr("Library")
+        shortcut: "Alt+L"
+        checkable: true
+        checked: Settings.libraryVisible
+        enabled: root.stacked
+        onToggled: Settings.libraryVisible = checked
+    }
     // "Shade" = roll the module up to its header strip. Nothing to roll up while the module is hidden.
     PulseAction {
         id: shadeEqualizerAction
@@ -265,6 +276,14 @@ Item {
         checked: Settings.playlistShaded
         enabled: root.stacked && Settings.playlistVisible
         onToggled: Settings.playlistShaded = checked
+    }
+    PulseAction {
+        id: shadeLibraryAction
+        text: qsTr("Roll up the library")
+        checkable: true
+        checked: Settings.libraryShaded
+        enabled: root.stacked && Settings.libraryVisible
+        onToggled: Settings.libraryShaded = checked
     }
     // The player as a strip, and back. `Main.qml` changes the window when `Settings.layoutMode` changes.
     PulseAction {

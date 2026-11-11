@@ -39,7 +39,7 @@ Légende : ✅ fait · 🔄 en cours · ⏳ à faire
 - ✅ 7.1 Format + schéma + chargeur (validée) · ✅ 7.2 Sélecteur + hot-swap (validée) · ✅ 7.3 4 skins + `SKINS.md` (validée) · ✅ 7.4 Layout JSON du lecteur (validée)
 
 ## Étape 8 — Bibliothèque
-- ✅ 8.1 Schéma de base de données + migrations (validée) · 🔄 8.2 Scanner (code + tests terminés, en attente de validation) · ⏳ 8.3 Module Bibliothèque · ⏳ 8.4 Recherche + vues intelligentes · ⏳ 8.5 Surveillance, doublons, 50 000 pistes
+- ✅ 8.1 Schéma de base de données + migrations (validée) · ✅ 8.2 Scanner (validée) · 🔄 8.3 Module Bibliothèque (code + tests terminés, en attente de validation) · ⏳ 8.4 Recherche + vues intelligentes · ⏳ 8.5 Surveillance, doublons, 50 000 pistes
 
 ## Étape 9 — Pochettes et paroles
 - ⏳ 9.1 → 9.4
@@ -345,7 +345,7 @@ Légende : ✅ fait · 🔄 en cours · ⏳ à faire
   d'images **`qsvg` doit être déployé** avec l'appli (Windows : `windeployqt` ; RPM/Flatpak : dépendance `qt6-qtsvg`, à noter en 11.3).
   `Qt6Svg-devel` n'est **pas** requis pour compiler. Pas d'infobulles sur les boutons-icônes (menus/raccourcis en 3.5) : seul le nom
   d'accessibilité existe.
-- Phase 3.1 : les bascules **EQ / PL / ML** du lecteur ne sont pas là (modules inexistants : 4.2, 5.1, 8.3, gérés par 6.1).
+- Phase 3.1 : les bascules **EQ / PL / ML** du lecteur ne sont pas là (modules inexistants : 4.2, 5.1, 8.3, gérés par 6.1). *(Depuis la 8.3, les trois existent.)*
   Les zones « affichage » (3.2/3.4) et « seek » (3.3) du `PlayerModule` sont des cadres vides de taille définitive.
   Shuffle/repeat persistés depuis la 5.3. Vérifié visuellement (captures) : état repos, lecture, pause, shuffle/repeat actifs ;
   **clic souris/clavier sur chaque bouton non automatisé** (à valider à la main).
@@ -405,7 +405,18 @@ Légende : ✅ fait · 🔄 en cours · ⏳ à faire
 - Phase 8.2 : **pas encore branché dans l'appli** (`main.cpp` inchangé, aucune UI) : le premier consommateur est le module Bibliothèque (8.3), qui crée le `LibraryScanner`, ajoute/retire les dossiers et recharge ses vues sur `libraryChanged()`. Non vérifié : Windows (liens symboliques, chemins insensibles à la casse, `qsqlite`), disque lent / réseau.
 - Phase 8.2 : limites connues : un fichier au format reconnu par l'extension mais illisible (`unreadable`) n'entre pas dans la bibliothèque (et est relu à chaque scan) ; la surveillance en continu, la purge des fichiers `missing` et les doublons sont en 8.5 ; pas de lecture des pochettes (9.1).
 
+- Phase 8.3 : **module Bibliothèque** (`qml/LibraryModule.qml`, `LibraryPane.qml`) + `LibraryController` (singleton QML `Library`, `src/ui/`) + `LibraryModels` + `LibraryQuery` (`pulse_library`). Quatrième module empilé (**masqué par défaut**, Alt+L, bouton ML du lecteur,
+  Affichage ▸ Bibliothèque, fenêtre propre en mode séparé). Disposition : Sources (Toute la musique + un dossier par entrée) · Artiste · Album en haut, tableau de pistes (Titre / Artiste / Album / Durée) dessous, boutons Lire / Ajouter à la playlist ; barre d'outils
+  Ajouter un dossier / Réanalyser (Arrêter pendant un scan) / Retirer (avec confirmation). Le scanner (8.2) est branché dans `main` et rescanne les dossiers suivis à chaque démarrage. Décisions : ADR-0037.
+- Phase 8.3 : vérifié par `test_libraryquery` (11 cas ; 20 000 pistes : tableau ≈ 45 ms, listes ≈ 15 ms), `test_librarycontroller` (10 cas, scan réel + lecture dans un vrai lecteur sans sortie audio), `tst_librarymodule.qml` (22 cas), `test_settings` (+1) et la suite complète (**47 tests**,
+  6 exécutions consécutives de `test_librarycontroller` sans échec) ; **ASan + UBSan propres** (sans fuite) sur `test_libraryquery`, `test_librarycontroller`, `test_libraryscan` ; et l'application réelle lancée hors écran (dossier de 5 fichiers étiquetés : listes, sélection, lecture,
+  fenêtre séparée, retour à la pile). **Non vérifié** : Windows (`qsqlite`, tri `QCollator` sans ICU), l'aspect sur un vrai bureau (captures hors écran seulement), le glisser-déposer des pistes vers la playlist (non fait), 50 000 pistes (8.5).
+- Phase 8.3 : limites connues : la pile complète (lecteur + EQ + playlist + bibliothèque) dépasse la hauteur d'un écran 1080p : masquer ou enrouler des modules ; un double-clic joue la piste seule (pas « toute la liste à partir d'elle ») ; pas de recherche (8.4), pas de vues récents / plus écoutés / historique (8.4), pas
+  d'indication des fichiers manquants ni de surveillance en continu (8.5) ; les pistes ne sont pas encore comptées à la lecture (`play_count` reste 0 : c'est 8.4) ; les chaînes d'état venant de C++ (`LibraryController::tr`) ne sont traduites que pour « pas de dossier de données ».
+- Phase 8.3 : un clic sur *Annuler* / *Retirer* de la boîte de confirmation produit, **dans le banc de test QML seulement**, un clic parasite sur la ligne du tableau située dessous (artefact d'un `mouseClick` sur un popup modal hors écran ; non observé dans l'appli, mais à confirmer à la main).
+
 ## Prochaine action
-Valider la phase 8.2 : `cmake --build build/debug && ctest --preset debug` (44 tests ; nouveau : `test_libraryscan`, 20 cas). Il n'y a **rien à voir dans l'appli** (le scanner n'est pas branché avant 8.3).
-À la main, si souhaité : lire `src/library/FolderScan.h` (contrat du scan) et ADR-0036.
-Ensuite : **8.3** (module Bibliothèque : arbre, Artiste/Album, tableau de pistes, lecture / ajout à la playlist ; câblage du `LibraryScanner` dans `main`).
+Valider la phase 8.3 : `cmake --build build/debug && ctest --preset debug` (47 tests ; nouveaux : `test_libraryquery`, `test_librarycontroller`, `test_qml_librarymodule`).
+À la main : lancer PULSE (`./build/debug/src/app/pulse`), ouvrir **Affichage ▸ Bibliothèque** (Alt+L) ou le bouton ML du lecteur, **Ajouter un dossier** (un dossier de musique), attendre « Analyse… », puis : choisir un artiste / un album, cliquer / Ctrl+clic / Maj+clic des pistes,
+double-cliquer (ou Entrée) pour jouer, « Ajouter à la playlist », « Retirer » (confirmation), quitter et relancer (le dossier est revu au démarrage), basculer en mode séparé (Affichage ▸ Fenêtres séparées, Windows / X11).
+Ensuite : **8.4** (recherche instantanée tolérante aux accents + vues intelligentes : récents, plus écoutés, jamais écoutés, historique ; enregistrement des lectures dans `play_history` / `play_count`).

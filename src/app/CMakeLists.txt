@@ -13,6 +13,8 @@ set(PULSE_QML_FILES
     GlassPanel.qml
     Icon.qml
     IconButton.qml
+    LibraryModule.qml
+    LibraryPane.qml
     MarqueeText.qml
     MediaDropArea.qml
     MiniPlayer.qml

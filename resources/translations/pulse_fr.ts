@@ -219,6 +219,209 @@
     </message>
 </context>
 <context>
+    <name>LibraryModule</name>
+    <message>
+        <source>1 track</source>
+        <translation>1 piste</translation>
+    </message>
+    <message>
+        <source>%1 tracks</source>
+        <translation>%1 pistes</translation>
+    </message>
+    <message>
+        <source>Added %1 (it replaces %2 folders it contained)</source>
+        <translation>« %1 » ajouté (il remplace %2 dossiers qu’il contenait)</translation>
+    </message>
+    <message>
+        <source>Added %1</source>
+        <translation>« %1 » ajouté</translation>
+    </message>
+    <message>
+        <source>%1 is already in the library</source>
+        <translation>« %1 » est déjà dans la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Already included in %1</source>
+        <translation>Déjà inclus dans « %1 »</translation>
+    </message>
+    <message>
+        <source>%1 is not a readable folder</source>
+        <translation>« %1 » n’est pas un dossier lisible</translation>
+    </message>
+    <message>
+        <source>%1 cannot be read</source>
+        <translation>« %1 » est illisible</translation>
+    </message>
+    <message>
+        <source>The library could not be updated</source>
+        <translation>La bibliothèque n’a pas pu être mise à jour</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliothèque</translation>
+    </message>
+    <message>
+        <source>Add folder</source>
+        <translation>Ajouter un dossier</translation>
+    </message>
+    <message>
+        <source>Add a music folder to the library</source>
+        <translation>Ajouter un dossier de musique à la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Choose a folder of music to add to the library</source>
+        <translation>Choisir un dossier de musique à ajouter à la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <source>Rescan</source>
+        <translation>Réanalyser</translation>
+    </message>
+    <message>
+        <source>Stop scanning</source>
+        <translation>Arrêter l’analyse</translation>
+    </message>
+    <message>
+        <source>Scan the library folders again</source>
+        <translation>Réanalyser les dossiers de la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Stop the scan that is running</source>
+        <translation>Arrêter l’analyse en cours</translation>
+    </message>
+    <message>
+        <source>Look for new, changed and removed files in every folder</source>
+        <translation>Chercher les fichiers nouveaux, modifiés ou supprimés dans chaque dossier</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Remove the chosen folder from the library</source>
+        <translation>Retirer le dossier choisi de la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Stop watching the folder chosen in the list on the left (the files stay where they are)</source>
+        <translation>Ne plus suivre le dossier choisi dans la liste de gauche (les fichiers restent où ils sont)</translation>
+    </message>
+    <message>
+        <source>Scanning… %1 files</source>
+        <translation>Analyse… %1 fichiers</translation>
+    </message>
+    <message>
+        <source>Scanning…</source>
+        <translation>Analyse…</translation>
+    </message>
+    <message>
+        <source>Sources</source>
+        <translation>Sources</translation>
+    </message>
+    <message>
+        <source>All music</source>
+        <translation>Toute la musique</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation>Artiste</translation>
+    </message>
+    <message>
+        <source>All artists</source>
+        <translation>Tous les artistes</translation>
+    </message>
+    <message>
+        <source>Unknown artist</source>
+        <translation>Artiste inconnu</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation>Album</translation>
+    </message>
+    <message>
+        <source>All albums</source>
+        <translation>Tous les albums</translation>
+    </message>
+    <message>
+        <source>Unknown album</source>
+        <translation>Album inconnu</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Titre</translation>
+    </message>
+    <message>
+        <source>Time</source>
+        <translation>Durée</translation>
+    </message>
+    <message>
+        <source>Tracks</source>
+        <translation>Pistes</translation>
+    </message>
+    <message>
+        <source>The library is not available: %1</source>
+        <translation>La bibliothèque n’est pas disponible : %1</translation>
+    </message>
+    <message>
+        <source>The library is empty. Add the folders that hold your music.</source>
+        <translation>La bibliothèque est vide. Ajoutez les dossiers qui contiennent votre musique.</translation>
+    </message>
+    <message>
+        <source>Scanning your music…</source>
+        <translation>Analyse de votre musique…</translation>
+    </message>
+    <message>
+        <source>No tracks here.</source>
+        <translation>Aucune piste ici.</translation>
+    </message>
+    <message>
+        <source>Add a folder…</source>
+        <translation>Ajouter un dossier…</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Lire</translation>
+    </message>
+    <message>
+        <source>Play the tracks</source>
+        <translation>Lire les pistes</translation>
+    </message>
+    <message>
+        <source>Play the selected tracks, or every listed track when none is selected (replaces the playlist)</source>
+        <translation>Lire les pistes sélectionnées, ou toutes les pistes affichées si aucune n’est sélectionnée (remplace la playlist)</translation>
+    </message>
+    <message>
+        <source>Add to playlist</source>
+        <translation>Ajouter à la playlist</translation>
+    </message>
+    <message>
+        <source>Add the tracks to the playlist</source>
+        <translation>Ajouter les pistes à la playlist</translation>
+    </message>
+    <message>
+        <source>Add the selected tracks, or every listed track when none is selected, to the end of the playlist</source>
+        <translation>Ajouter les pistes sélectionnées, ou toutes les pistes affichées si aucune n’est sélectionnée, à la fin de la playlist</translation>
+    </message>
+    <message>
+        <source>%1 of %2 selected</source>
+        <translation>%1 sur %2 sélectionnées</translation>
+    </message>
+    <message>
+        <source>Remove this folder from the library?</source>
+        <translation>Retirer ce dossier de la bibliothèque ?</translation>
+    </message>
+    <message>
+        <source>“%1” and its tracks will leave the library, with their play counts. The files on the disk are not touched.</source>
+        <translation>« %1 » et ses pistes quitteront la bibliothèque, avec leurs compteurs de lecture. Les fichiers sur le disque ne sont pas touchés.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>Audio files and playlists</source>
@@ -259,6 +462,10 @@
     <message>
         <source>Add a folder</source>
         <translation>Ajouter un dossier</translation>
+    </message>
+    <message>
+        <source>Add a music folder to the library</source>
+        <translation>Ajouter un dossier de musique à la bibliothèque</translation>
     </message>
     <message>
         <source>Backend: %1 · Blur: %2</source>
@@ -327,6 +534,10 @@
     <message>
         <source>PULSE — Playlist</source>
         <translation>PULSE — Liste de lecture</translation>
+    </message>
+    <message>
+        <source>PULSE — Library</source>
+        <translation>PULSE — Bibliothèque</translation>
     </message>
     <message>
         <source>The saved audio output was not found: using the system default.</source>
@@ -521,12 +732,20 @@
         <translation>Liste de lecture</translation>
     </message>
     <message>
+        <source>Library</source>
+        <translation>Bibliothèque</translation>
+    </message>
+    <message>
         <source>Roll up the equalizer</source>
         <translation>Enrouler l’égaliseur</translation>
     </message>
     <message>
         <source>Roll up the playlist</source>
         <translation>Enrouler la liste de lecture</translation>
+    </message>
+    <message>
+        <source>Roll up the library</source>
+        <translation>Enrouler la bibliothèque</translation>
     </message>
     <message>
         <source>Mini player</source>
@@ -721,6 +940,10 @@
     <message>
         <source>Equalizer</source>
         <translation>Égaliseur</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliothèque</translation>
     </message>
     <message>
         <source>Shuffle</source>
@@ -934,6 +1157,13 @@
     <message>
         <source>Close</source>
         <translation>Fermer</translation>
+    </message>
+</context>
+<context>
+    <name>pulse::ui::LibraryController</name>
+    <message>
+        <source>No data folder is available for the library.</source>
+        <translation>Aucun dossier de données n’est disponible pour la bibliothèque.</translation>
     </message>
 </context>
 <context>

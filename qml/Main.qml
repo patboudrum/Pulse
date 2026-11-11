@@ -24,7 +24,7 @@ Window {
     property bool quitting: false
     onClosing: quitting = true
 
-    // The equaliser and the playlist stack under the player: the window is taller by their height
+    // The equaliser, the playlist and the library stack under the player: the window is taller by their height
     // while they are shown, and by their strip alone while they are shaded (a module's own
     // `implicitHeight` already says which). The window's size and place are remembered by
     // `WindowMemory`, one placement for each mode. (Detached, they are windows: nothing stacks.)
@@ -32,8 +32,9 @@ Window {
     readonly property int playlistExtra: Settings.playlistVisible && !detachedLayout ? playlist.implicitHeight : 0
     // The skin may make the player taller or shorter than the default arrangement (ADR-0034): the window
     // follows, like it does for a module.
+    readonly property int libraryExtra: Settings.libraryVisible && !detachedLayout ? library.implicitHeight : 0
     readonly property int playerExtra: player.layoutExtra
-    readonly property int modulesExtra: equalizerExtra + playlistExtra + playerExtra
+    readonly property int modulesExtra: equalizerExtra + playlistExtra + libraryExtra + playerExtra
     // What the window's height already makes room for (see `onModulesExtraChanged`).
     property int appliedExtra: 0
     property bool ready: false
@@ -119,6 +120,8 @@ Window {
                 y += equalizer.implicitHeight
             else if (other === "playlist" && Settings.playlistVisible)
                 y += playlist.implicitHeight
+            else if (other === "library" && Settings.libraryVisible)
+                y += library.implicitHeight
         }
         return Qt.point(root.x, y)
     }
@@ -238,11 +241,19 @@ Window {
         }
     }
 
+    // The folder to add to the library (the library module only asks; the window owns the dialog).
+    FolderDialog {
+        id: libraryFolderDialog
+        title: qsTr("Add a music folder to the library")
+        currentFolder: fileDialog.currentFolder
+        onAccepted: Library.addFolder(selectedFolder)
+    }
+
     // All commands, shared by the menus, the shortcuts and the buttons' tooltips.
     PlayerActions {
         id: playerActions
         // Bare-key shortcuts leave the keys to an open menu or dialog.
-        suspended: menuBar.menuOpen || shortcutsDialog.visible || aboutDialog.visible || skinsDialog.visible || equalizer.popupOpen || playlist.popupOpen || saveDialog.visible
+        suspended: menuBar.menuOpen || shortcutsDialog.visible || aboutDialog.visible || skinsDialog.visible || equalizer.popupOpen || playlist.popupOpen || library.popupOpen || saveDialog.visible || libraryFolderDialog.visible
         onOpenRequested: fileDialog.open()
         onAddRequested: addDialog.open()
         onOpenFolderRequested: { folderDialog.replace = true; folderDialog.open() }
@@ -332,14 +343,14 @@ Window {
         ModuleDock {
             id: dock
             order: Settings.moduleOrder
-            heights: ({ equalizer: root.equalizerExtra, playlist: root.playlistExtra })
+            heights: ({ equalizer: root.equalizerExtra, playlist: root.playlistExtra, library: root.libraryExtra })
             onReordered: newOrder => Settings.moduleOrder = newOrder
         }
 
         // The area the modules stack in; the test bench below hangs from it.
         Item {
             id: moduleArea
-            height: root.equalizerExtra + root.playlistExtra
+            height: root.equalizerExtra + root.playlistExtra + root.libraryExtra
             anchors {
                 top: player.bottom
                 left: parent.left
@@ -392,6 +403,31 @@ Window {
             onAddFilesRequested: addDialog.open()
             onAddFolderRequested: { folderDialog.replace = false; folderDialog.open() }
             onSavePlaylistRequested: saveDialog.open()
+            anchors {
+                left: parent.left
+                right: parent.right
+            }
+        }
+
+        LibraryModule {
+            id: library
+            visible: !root.mini && Settings.libraryVisible
+            shaded: Settings.libraryShaded
+            onShadeToggled: Settings.libraryShaded = !Settings.libraryShaded
+            onCloseRequested: Settings.libraryVisible = false
+            free: root.detachedLayout
+            onMoveStarted: root.startMove("library")
+            onMoveDelta: dy => root.continueMove(dy)
+            onMoveFinished: root.endMove()
+            height: visible ? implicitHeight : 0
+            y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("library")
+            z: dock.draggedId === "library" ? 10 : 0
+            opacity: dock.draggedId === "library" ? 0.88 : 1
+            Behavior on y {
+                enabled: dock.draggedId !== "library" && root.ready && !root.detachedLayout
+                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            }
+            onAddFolderRequested: libraryFolderDialog.open()
             anchors {
                 left: parent.left
                 right: parent.right
@@ -534,6 +570,20 @@ Window {
         defaultPosition: root.stackedPosition("playlist")
         defaultWidth: root.width
         onCloseRequested: if (!root.quitting) Settings.playlistVisible = false
+    }
+
+    DetachedWindow {
+        id: libraryWindow
+        moduleId: "library"
+        title: qsTr("PULSE — Library")
+        module: library
+        transientParent: root
+        shown: root.detachedLayout && !root.changingMode && Settings.libraryVisible
+        // A rolled-up library is its strip: nothing to stretch.
+        stretchable: !Settings.libraryShaded
+        defaultPosition: root.stackedPosition("library")
+        defaultWidth: root.width
+        onCloseRequested: if (!root.quitting) Settings.libraryVisible = false
     }
 
     ShortcutsDialog {

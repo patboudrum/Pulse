@@ -94,9 +94,17 @@ class Settings : public QObject {
     Q_PROPERTY(bool playlistShaded READ playlistShaded WRITE setPlaylistShaded NOTIFY
                    playlistShadedChanged)
 
+    /// The library module is shown below the playlist. Off on a fresh installation: the library
+    /// is empty until the user adds a music folder.
+    Q_PROPERTY(bool libraryVisible READ libraryVisible WRITE setLibraryVisible NOTIFY
+                   libraryVisibleChanged)
+    /// The library is "shaded": reduced to its header strip. Kept while it is hidden.
+    Q_PROPERTY(
+        bool libraryShaded READ libraryShaded WRITE setLibraryShaded NOTIFY libraryShadedChanged)
+
     /// Top-to-bottom order of the stacked modules under the player, by id ("equalizer",
-    /// "playlist"). Always holds every known module exactly once: unknown or repeated ids are
-    /// dropped and the missing ones are appended in the default order.
+    /// "playlist", "library"). Always holds every known module exactly once: unknown or repeated
+    /// ids are dropped and the missing ones are appended in the default order.
     Q_PROPERTY(
         QStringList moduleOrder READ moduleOrder WRITE setModuleOrder NOTIFY moduleOrderChanged)
 
@@ -126,7 +134,8 @@ public:
     /// The layout modes, default first: "stacked", "mini", "detached".
     static QStringList layoutModes();
     /// The windows whose placement is remembered: the layout modes (the main window), then the
-    /// modules ("equalizer", "playlist") that have a window of their own in the detached mode.
+    /// modules ("equalizer", "playlist", "library") that have a window of their own in the detached
+    /// mode.
     static QStringList placementKeys();
 
     /// @param filePath INI file to read and write (created on the first change).
@@ -193,6 +202,10 @@ public:
     void setPlaylistVisible(bool visible);
     [[nodiscard]] bool playlistShaded() const;
     void setPlaylistShaded(bool shaded);
+    [[nodiscard]] bool libraryVisible() const;
+    void setLibraryVisible(bool visible);
+    [[nodiscard]] bool libraryShaded() const;
+    void setLibraryShaded(bool shaded);
     [[nodiscard]] QStringList moduleOrder() const;
     void setModuleOrder(const QStringList& order);
 
@@ -227,6 +240,8 @@ signals:
     void equalizerShadedChanged();
     void playlistVisibleChanged();
     void playlistShadedChanged();
+    void libraryVisibleChanged();
+    void libraryShadedChanged();
     void moduleOrderChanged();
     void layoutModeChanged();
     void shuffleChanged();
@@ -255,6 +270,8 @@ private:
     bool m_equalizerShaded = false;
     bool m_playlistVisible = true;
     bool m_playlistShaded = false;
+    bool m_libraryVisible = false;
+    bool m_libraryShaded = false;
     QStringList m_moduleOrder = defaultModuleOrder();
     QString m_layoutMode;
     bool m_shuffle = false;

@@ -1,0 +1,433 @@
+#include "ui/LibraryController.h"
+
+#include "library/LibraryFolders.h"
+#include "library/LibraryScanner.h"
+#include "ui/PlayerController.h"
+
+#include <QDir>
+#include <QJSEngine>
+#include <QSet>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+using pulse::library::AddFolderStatus;
+using pulse::library::LibraryFilter;
+
+namespace pulse::ui {
+
+namespace {
+
+LibraryController* g_instance = nullptr;
+
+/// How long reloads asked for during a scan are held back: a scan reports every batch, and the
+/// lists should not be rebuilt twenty times a second.
+constexpr int kReloadDelayMs = 500;
+
+QString folderLabel(const QString& path) {
+    const QString name = QDir(path).dirName();
+    return name.isEmpty() ? path : name; // a root ("/", "C:/") has no name
+}
+
+} // namespace
+
+LibraryController::LibraryController(PlayerController& player, const QString& databasePath,
+                                     QObject* parent)
+    : QObject(parent), m_player(player) {
+    g_instance = this;
+    m_reloadTimer.setSingleShot(true);
+    m_reloadTimer.setInterval(kReloadDelayMs);
+    connect(&m_reloadTimer, &QTimer::timeout, this, &LibraryController::reloadAll);
+
+    if (databasePath.isEmpty()) {
+        m_error = tr("No data folder is available for the library.");
+        return;
+    }
+    if (!m_db.open(databasePath)) {
+        m_error = m_db.errorString();
+        return;
+    }
+    m_available = true;
+
+    m_scanner = std::make_unique<pulse::library::LibraryScanner>(databasePath);
+    auto* scanner = m_scanner.get();
+    connect(scanner, &pulse::library::LibraryScanner::started, this, [this] {
+        m_scanSeen = 0;
+        emit scanProgressChanged();
+        setScanning(true);
+    });
+    connect(scanner, &pulse::library::LibraryScanner::finished, this, [this] {
+        setScanning(false);
+        m_reloadTimer.stop();
+        reloadAll(); // the lists are final now: counts, scan dates
+    });
+    connect(scanner, &pulse::library::LibraryScanner::progress, this,
+            [this](const pulse::library::ScanSummary& summary) {
+                if (summary.seen != m_scanSeen) {
+                    m_scanSeen = summary.seen;
+                    emit scanProgressChanged();
+                }
+            });
+    connect(scanner, &pulse::library::LibraryScanner::folderScanned, this,
+            [this](const pulse::library::ScanSummary& summary) {
+                if (!summary.error.isEmpty()) {
+                    emit folderNotice(u"unreadable"_s, summary.folder, 0);
+                }
+            });
+    connect(scanner, &pulse::library::LibraryScanner::folderAdded, this,
+            [this](const pulse::library::AddFolderResult& result) {
+                switch (result.status) {
+                case AddFolderStatus::Added:
+                    reloadFolders(); // the folder is in the tree at once, empty until scanned
+                    emit folderNotice(u"added"_s, result.path, result.merged);
+                    break;
+                case AddFolderStatus::AlreadyWatched:
+                    emit folderNotice(u"alreadyWatched"_s, result.path, 0);
+                    break;
+                case AddFolderStatus::Covered: {
+                    QString covering = result.path;
+                    for (const auto& folder : pulse::library::queryFolders(m_db.database())) {
+                        if (folder.id == result.id) {
+                            covering = folder.path;
+                        }
+                    }
+                    emit folderNotice(u"covered"_s, covering, 0);
+                    break;
+                }
+                case AddFolderStatus::NotAFolder:
+                    emit folderNotice(u"notAFolder"_s, result.path, 0);
+                    break;
+                case AddFolderStatus::DatabaseError:
+                    emit folderNotice(u"error"_s, result.message, 0);
+                    break;
+                }
+            });
+    connect(scanner, &pulse::library::LibraryScanner::folderRemoved, this,
+            [this](qint64 /*id*/, bool ok) {
+                if (ok) {
+                    m_reloadTimer.stop();
+                    reloadAll();
+                } else {
+                    emit folderNotice(u"error"_s, QString(), 0);
+                }
+            });
+    connect(scanner, &pulse::library::LibraryScanner::libraryChanged, this,
+            &LibraryController::scheduleReload);
+    connect(scanner, &pulse::library::LibraryScanner::unavailable, this,
+            &LibraryController::markUnavailable);
+}
+
+LibraryController::~LibraryController() {
+    if (g_instance == this) {
+        g_instance = nullptr;
+    }
+    // The scanner stops its worker and closes the worker's connection; the models and the UI
+    // connection go after it (member order).
+    m_scanner.reset();
+}
+
+LibraryController* LibraryController::create(QQmlEngine* /*qmlEngine*/, QJSEngine* /*jsEngine*/) {
+    if (g_instance != nullptr) {
+        QJSEngine::setObjectOwnership(g_instance, QJSEngine::CppOwnership);
+    }
+    return g_instance;
+}
+
+QString LibraryController::folderName() const {
+    return m_folderId == 0 ? QString() : m_sources.entry(m_sourceRow).label;
+}
+
+void LibraryController::start() {
+    if (!m_available) {
+        return;
+    }
+    reloadAll();
+    m_scanner->rescanAll();
+}
+
+void LibraryController::markUnavailable(const QString& message) {
+    if (!m_available) {
+        return;
+    }
+    m_available = false;
+    m_error = message;
+    m_sources.setEntries({});
+    m_artists.setEntries({});
+    m_albums.setEntries({});
+    m_tracks.setTracks({});
+    emit availableChanged();
+}
+
+void LibraryController::setScanning(bool scanning) {
+    if (scanning != m_scanning) {
+        m_scanning = scanning;
+        emit scanningChanged();
+    }
+}
+
+// --- the lists ---------------------------------------------------------------------------------
+
+LibraryFilter LibraryController::filter() const {
+    LibraryFilter f;
+    f.folderId = m_folderId;
+    f.anyArtist = m_anyArtist;
+    f.artist = m_artist;
+    f.anyAlbum = m_anyAlbum;
+    f.album = m_album;
+    return f;
+}
+
+LibraryFilter LibraryController::trackFilter() const {
+    LibraryFilter f = filter();
+    if (!f.anyAlbum && f.anyArtist) {
+        f.anyArtist = false;
+        f.artist = m_albumArtist;
+    }
+    return f;
+}
+
+void LibraryController::reloadFolders() {
+    const QList<pulse::library::FolderRow> folders = pulse::library::queryFolders(m_db.database());
+    const bool hadFolders = m_folderCount > 0;
+    m_folderCount = static_cast<int>(folders.size());
+
+    std::vector<LibraryEntry> entries;
+    LibraryEntry all;
+    all.kind = u"all"_s;
+    entries.push_back(all);
+    int total = 0;
+    for (const auto& folder : folders) {
+        LibraryEntry entry;
+        entry.label = folderLabel(folder.path);
+        entry.key = folder.path;
+        entry.detail = folder.path;
+        entry.id = folder.id;
+        entry.count = folder.tracks;
+        total += folder.tracks;
+        entries.push_back(entry);
+    }
+    entries.front().count = total;
+
+    const bool known =
+        m_folderId == 0 || std::any_of(folders.begin(), folders.end(),
+                                       [this](const auto& f) { return f.id == m_folderId; });
+    if (!known) {
+        m_folderId = 0; // the folder was removed
+    }
+    m_sources.setEntries(std::move(entries));
+    m_sourceRow = std::max(0, m_sources.find([this](const LibraryEntry& e) {
+        return m_folderId == 0 ? e.kind == u"all" : e.id == m_folderId;
+    }));
+    if (hadFolders != (m_folderCount > 0)) {
+        emit foldersChanged();
+    }
+}
+
+void LibraryController::reloadArtists() {
+    const QList<pulse::library::ArtistRow> rows =
+        pulse::library::queryArtists(m_db.database(), filter());
+    std::vector<LibraryEntry> entries;
+    LibraryEntry all;
+    all.kind = u"all"_s;
+    entries.push_back(all);
+    int total = 0;
+    for (const auto& row : rows) {
+        LibraryEntry entry;
+        entry.kind = row.name.isEmpty() ? u"unknown"_s : u"item"_s;
+        entry.label = row.name;
+        entry.key = row.name;
+        entry.count = row.tracks;
+        entry.extra = row.albums;
+        total += row.tracks;
+        entries.push_back(entry);
+    }
+    entries.front().count = total;
+    m_artists.setEntries(std::move(entries));
+
+    m_artistRow = 0;
+    if (!m_anyArtist) {
+        const int row = m_artists.find(
+            [this](const LibraryEntry& e) { return e.kind != u"all" && e.key == m_artist; });
+        if (row < 0) { // its last track went away (or the folder changed)
+            m_anyArtist = true;
+            m_artist.clear();
+            m_anyAlbum = true;
+            m_album.clear();
+        } else {
+            m_artistRow = row;
+        }
+    }
+}
+
+void LibraryController::reloadAlbums() {
+    const QList<pulse::library::AlbumRow> rows =
+        pulse::library::queryAlbums(m_db.database(), filter());
+    std::vector<LibraryEntry> entries;
+    LibraryEntry all;
+    all.kind = u"all"_s;
+    entries.push_back(all);
+    int total = 0;
+    for (const auto& row : rows) {
+        LibraryEntry entry;
+        entry.kind = row.album.isEmpty() ? u"unknown"_s : u"item"_s;
+        entry.label = row.album;
+        entry.key = row.album;
+        entry.detail = row.artist;
+        entry.count = row.tracks;
+        entry.year = row.year;
+        total += row.tracks;
+        entries.push_back(entry);
+    }
+    entries.front().count = total;
+    m_albums.setEntries(std::move(entries));
+
+    m_albumRow = 0;
+    if (!m_anyAlbum) {
+        const int row = m_albums.find([this](const LibraryEntry& e) {
+            return e.kind != u"all" && e.key.compare(m_album, Qt::CaseInsensitive) == 0 &&
+                   (!m_anyArtist || e.detail.compare(m_albumArtist, Qt::CaseInsensitive) == 0);
+        });
+        if (row < 0) {
+            m_anyAlbum = true;
+            m_album.clear();
+        } else {
+            m_albumRow = row;
+        }
+    }
+}
+
+void LibraryController::reloadTracks() {
+    m_tracks.setTracks(pulse::library::queryTracks(m_db.database(), trackFilter()));
+}
+
+void LibraryController::reloadAll() {
+    if (!m_available) {
+        return;
+    }
+    reloadFolders();
+    reloadArtists();
+    reloadAlbums();
+    reloadTracks();
+    emit selectionChanged();
+}
+
+void LibraryController::scheduleReload() {
+    if (!m_reloadTimer.isActive()) {
+        m_reloadTimer.start();
+    }
+}
+
+// --- choices -----------------------------------------------------------------------------------
+
+void LibraryController::selectSource(int row) {
+    if (!m_available || row < 0 || row >= m_sources.count()) {
+        return;
+    }
+    const LibraryEntry& entry = m_sources.entry(row);
+    m_folderId = entry.kind == u"all" ? 0 : entry.id;
+    m_sourceRow = row;
+    m_anyArtist = true;
+    m_artist.clear();
+    m_anyAlbum = true;
+    m_album.clear();
+    m_albumArtist.clear();
+    reloadArtists();
+    reloadAlbums();
+    reloadTracks();
+    emit selectionChanged();
+}
+
+void LibraryController::selectArtist(int row) {
+    if (!m_available || row < 0 || row >= m_artists.count()) {
+        return;
+    }
+    const LibraryEntry& entry = m_artists.entry(row);
+    m_anyArtist = entry.kind == u"all";
+    m_artist = m_anyArtist ? QString() : entry.key;
+    m_artistRow = row;
+    m_anyAlbum = true;
+    m_album.clear();
+    m_albumArtist.clear();
+    reloadAlbums();
+    reloadTracks();
+    emit selectionChanged();
+}
+
+void LibraryController::selectAlbum(int row) {
+    if (!m_available || row < 0 || row >= m_albums.count()) {
+        return;
+    }
+    const LibraryEntry& entry = m_albums.entry(row);
+    m_anyAlbum = entry.kind == u"all";
+    m_album = m_anyAlbum ? QString() : entry.key;
+    m_albumArtist = m_anyAlbum ? QString() : entry.detail;
+    m_albumRow = row;
+    reloadTracks();
+    emit selectionChanged();
+}
+
+// --- folders -----------------------------------------------------------------------------------
+
+void LibraryController::addFolder(const QUrl& folder) {
+    if (!m_available) {
+        return;
+    }
+    const QString path = folder.isLocalFile() ? folder.toLocalFile() : folder.toString();
+    if (path.isEmpty()) {
+        return;
+    }
+    m_scanner->addFolder(path);
+}
+
+void LibraryController::removeFolder(qint64 id) {
+    if (m_available && id != 0) {
+        m_scanner->removeFolder(id);
+    }
+}
+
+void LibraryController::rescanAll() {
+    if (m_available) {
+        m_scanner->rescanAll();
+    }
+}
+
+void LibraryController::cancelScan() {
+    if (m_available) {
+        m_scanner->cancel();
+    }
+}
+
+// --- playing -----------------------------------------------------------------------------------
+
+QStringList LibraryController::chosenPaths() const {
+    const QList<int> selected = m_tracks.selectedRows();
+    return selected.isEmpty() ? m_tracks.allPaths() : m_tracks.pathsOf(selected);
+}
+
+bool LibraryController::playSelected() {
+    const QStringList paths = chosenPaths();
+    if (paths.isEmpty()) {
+        return false;
+    }
+    QList<QUrl> urls;
+    urls.reserve(paths.size());
+    for (const QString& path : paths) {
+        urls.append(QUrl::fromLocalFile(path));
+    }
+    return m_player.openMedia(urls);
+}
+
+int LibraryController::addSelected() {
+    const QStringList paths = chosenPaths();
+    if (paths.isEmpty()) {
+        return 0;
+    }
+    QList<QUrl> urls;
+    urls.reserve(paths.size());
+    for (const QString& path : paths) {
+        urls.append(QUrl::fromLocalFile(path));
+    }
+    return m_player.addMedia(urls);
+}
+
+} // namespace pulse::ui

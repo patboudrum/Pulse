@@ -19,7 +19,7 @@ import Pulse.Ui
 Window {
     id: root
 
-    // "equalizer" / "playlist": the id the window is known by to `WindowGroup`, and to `Settings`.
+    // "equalizer" / "playlist" / "library": the id the window is known by to `WindowGroup`, and to `Settings`.
     required property string moduleId
     // The module (an item with `implicitHeight`, `extraHeight` when stretchable, `free`).
     required property var module
