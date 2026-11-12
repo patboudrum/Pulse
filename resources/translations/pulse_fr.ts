@@ -257,6 +257,14 @@
         <translation>La bibliothèque n’a pas pu être mise à jour</translation>
     </message>
     <message>
+        <source>1 missing track forgotten</source>
+        <translation>1 piste manquante oubliée</translation>
+    </message>
+    <message>
+        <source>%1 missing tracks forgotten</source>
+        <translation>%1 pistes manquantes oubliées</translation>
+    </message>
+    <message>
         <source>Library</source>
         <translation>Bibliothèque</translation>
     </message>
@@ -341,6 +349,14 @@
         <translation>Historique</translation>
     </message>
     <message>
+        <source>Duplicates</source>
+        <translation>Doublons</translation>
+    </message>
+    <message>
+        <source>Missing files</source>
+        <translation>Fichiers manquants</translation>
+    </message>
+    <message>
         <source>Artist</source>
         <translation>Artiste</translation>
     </message>
@@ -405,6 +421,10 @@
         <translation>Dernière écoute</translation>
     </message>
     <message>
+        <source>Location</source>
+        <translation>Emplacement</translation>
+    </message>
+    <message>
         <source>The library is empty. Add the folders that hold your music.</source>
         <translation>La bibliothèque est vide. Ajoutez les dossiers qui contiennent votre musique.</translation>
     </message>
@@ -423,6 +443,14 @@
     <message>
         <source>Every track has been played.</source>
         <translation>Toutes les pistes ont été écoutées.</translation>
+    </message>
+    <message>
+        <source>No duplicates: no two tracks share a title, an artist and a length.</source>
+        <translation>Aucun doublon : deux pistes ne partagent ni titre, ni artiste, ni durée.</translation>
+    </message>
+    <message>
+        <source>No file is missing.</source>
+        <translation>Aucun fichier ne manque.</translation>
     </message>
     <message>
         <source>No tracks here.</source>
@@ -457,8 +485,32 @@
         <translation>Ajouter les pistes sélectionnées, ou toutes les pistes affichées si aucune n’est sélectionnée, à la fin de la playlist</translation>
     </message>
     <message>
+        <source>Forget</source>
+        <translation>Oublier</translation>
+    </message>
+    <message>
+        <source>Forget the missing tracks</source>
+        <translation>Oublier les pistes manquantes</translation>
+    </message>
+    <message>
+        <source>Remove the selected missing tracks, or all of them when none is selected, from the library</source>
+        <translation>Retire de la bibliothèque les pistes manquantes sélectionnées, ou toutes si aucune n’est sélectionnée</translation>
+    </message>
+    <message>
         <source>%1 of %2 selected</source>
         <translation>%1 sur %2 sélectionnées</translation>
+    </message>
+    <message>
+        <source>Forget the missing tracks?</source>
+        <translation>Oublier les pistes manquantes ?</translation>
+    </message>
+    <message>
+        <source>This track will leave the library, with its play counts. If its file comes back, a scan will add it again as a new track.</source>
+        <translation>Cette piste quittera la bibliothèque, avec son nombre d’écoutes. Si son fichier revient, une analyse la rajoutera comme une nouvelle piste.</translation>
+    </message>
+    <message>
+        <source>These %1 tracks will leave the library, with their play counts. If their files come back, a scan will add them again as new tracks.</source>
+        <translation>Ces %1 pistes quitteront la bibliothèque, avec leur nombre d’écoutes. Si leurs fichiers reviennent, une analyse les rajoutera comme de nouvelles pistes.</translation>
     </message>
     <message>
         <source>Remove this folder from the library?</source>
@@ -789,6 +841,10 @@
     <message>
         <source>Audio output</source>
         <translation>Sortie audio</translation>
+    </message>
+    <message>
+        <source>Watch library folders</source>
+        <translation>Surveiller les dossiers de la bibliothèque</translation>
     </message>
     <message>
         <source>Bars</source>

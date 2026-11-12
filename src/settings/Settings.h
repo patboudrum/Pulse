@@ -101,6 +101,9 @@ class Settings : public QObject {
     /// The library is "shaded": reduced to its header strip. Kept while it is hidden.
     Q_PROPERTY(
         bool libraryShaded READ libraryShaded WRITE setLibraryShaded NOTIFY libraryShadedChanged)
+    /// The watched folders are followed while PULSE runs: a file that appears, goes or is moved
+    /// is picked up by the library without a manual rescan. On by default.
+    Q_PROPERTY(bool libraryWatch READ libraryWatch WRITE setLibraryWatch NOTIFY libraryWatchChanged)
 
     /// Top-to-bottom order of the stacked modules under the player, by id ("equalizer",
     /// "playlist", "library"). Always holds every known module exactly once: unknown or repeated
@@ -206,6 +209,8 @@ public:
     void setLibraryVisible(bool visible);
     [[nodiscard]] bool libraryShaded() const;
     void setLibraryShaded(bool shaded);
+    [[nodiscard]] bool libraryWatch() const;
+    void setLibraryWatch(bool watch);
     [[nodiscard]] QStringList moduleOrder() const;
     void setModuleOrder(const QStringList& order);
 
@@ -242,6 +247,7 @@ signals:
     void playlistShadedChanged();
     void libraryVisibleChanged();
     void libraryShadedChanged();
+    void libraryWatchChanged();
     void moduleOrderChanged();
     void layoutModeChanged();
     void shuffleChanged();
@@ -272,6 +278,7 @@ private:
     bool m_playlistShaded = false;
     bool m_libraryVisible = false;
     bool m_libraryShaded = false;
+    bool m_libraryWatch = true;
     QStringList m_moduleOrder = defaultModuleOrder();
     QString m_layoutMode;
     bool m_shuffle = false;

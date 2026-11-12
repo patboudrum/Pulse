@@ -25,7 +25,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 /// The smart views listed after the folders in the sources.
-constexpr int kViews = 4;
+constexpr int kViews = 5; // recent, most, never, history, duplicates (*Missing* only when needed)
 
 /// A mono 8 kHz 16-bit PCM WAV of silence, @p samples long: small, valid, tagless.
 QByteArray wavBytes(int samples) {
@@ -139,6 +139,12 @@ private slots:
     void aCountedPlayMovesTheTrackThroughTheViews();
     void aTrackPlayedThroughThePlayerIsCounted();
     void aTrackLeftEarlyIsNotCounted();
+
+    // following the folders, missing files, duplicates (8.5)
+    void aFileThatArrivesInAWatchedFolderIsPickedUp();
+    void turningTheWatchOffStopsFollowing();
+    void aFileThatLeavesIsListedAsMissingAndCanBeForgotten();
+    void theDuplicatesViewListsTheCopiesWithTheirPlace();
 };
 
 // --- models -------------------------------------------------------------------------------------
@@ -331,7 +337,7 @@ void TestLibraryController::choosingSourceArtistAndAlbumNarrowsTheTracks() {
     LibraryController& lib = *f.library;
     QCOMPARE(lib.tracks()->count(), 7);
     QCOMPARE(column(*lib.sources(), LibraryEntryModel::LabelRole),
-             (QStringList{u""_s, u"a"_s, u"b"_s, u""_s, u""_s, u""_s, u""_s}));
+             (QStringList{u""_s, u"a"_s, u"b"_s, u""_s, u""_s, u""_s, u""_s, u""_s}));
     // Abba, Queen, then "no artist".
     QCOMPARE(column(*lib.artists(), LibraryEntryModel::LabelRole),
              (QStringList{u""_s, u"Abba"_s, u"Queen"_s, u""_s}));
@@ -566,11 +572,11 @@ void TestLibraryController::theSmartViewsAreEntriesOfTheSources() {
     ThreeTracks t;
     LibraryController& lib = *t.f.library;
     const LibraryEntryModel& sources = *lib.sources();
-    // All music, the folder, then the four views.
+    // All music, the folder, then the views.
     QCOMPARE(sources.count(), 2 + kViews);
     QCOMPARE(sources.entry(0).kind, u"all"_s);
     QCOMPARE(sources.entry(1).kind, u"item"_s);
-    for (const QString& key : {u"recent"_s, u"most"_s, u"never"_s, u"history"_s}) {
+    for (const QString& key : {u"recent"_s, u"most"_s, u"never"_s, u"history"_s, u"duplicates"_s}) {
         QVERIFY2(t.viewRow(key) >= 2, qPrintable(key));
     }
     QCOMPARE(sources.entry(t.viewRow(u"never"_s)).count, 3);
@@ -677,4 +683,130 @@ void TestLibraryController::aTrackLeftEarlyIsNotCounted() {
     QCOMPARE(t.f.player->state(), PlayerController::Paused);
     QTest::qWait(900);
     QCOMPARE(recorded.count(), 0);
+}
+
+// --- following the folders, missing files, duplicates (8.5)
+// ---------------------------------------
+
+void TestLibraryController::aFileThatArrivesInAWatchedFolderIsPickedUp() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    QVERIFY(lib.watching());
+    lib.watcher()->setTiming(100, 1000);
+    QTRY_VERIFY(lib.watcher()->watchedCount() >= 1); // the scan that listed the folder armed it
+
+    // A new file in a new sub-folder, as a copy would bring it: no rescan is asked for.
+    QVERIFY(writeWav(t.music.filePath(u"later/delta.wav"_s), 4000));
+    QTRY_COMPARE_WITH_TIMEOUT(lib.tracks()->count(), 4, 8000);
+
+    // The scan that found the sub-folder watches it too: a file added there is seen in turn.
+    QTRY_VERIFY(lib.watcher()->watchedCount() >= 2);
+    QVERIFY(writeWav(t.music.filePath(u"later/epsilon.wav"_s), 4800));
+    QTRY_COMPARE_WITH_TIMEOUT(lib.tracks()->count(), 5, 8000);
+}
+
+void TestLibraryController::turningTheWatchOffStopsFollowing() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    lib.watcher()->setTiming(100, 1000);
+    QTRY_VERIFY(lib.watcher()->watchedCount() >= 1);
+
+    QSignalSpy changed(&lib, &LibraryController::watchingChanged);
+    lib.setWatching(false);
+    QVERIFY(!lib.watching());
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(lib.watcher()->watchedCount(), 0);
+    QVERIFY(writeWav(t.music.filePath(u"unseen.wav"_s), 4000));
+    QTest::qWait(700);
+    QCOMPARE(lib.tracks()->count(), 3); // nobody looked
+
+    // Turning it on again looks at the folders at once: what came meanwhile is found.
+    lib.setWatching(true);
+    QTRY_COMPARE_WITH_TIMEOUT(lib.tracks()->count(), 4, 8000);
+    QTRY_VERIFY(lib.watcher()->watchedCount() >= 1);
+}
+
+void TestLibraryController::aFileThatLeavesIsListedAsMissingAndCanBeForgotten() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    QCOMPARE(t.viewRow(u"missing"_s), -1); // nothing is missing: no such place in the list
+
+    QVERIFY(QFile::remove(t.music.filePath(u"beta.wav"_s)));
+    lib.rescanAll();
+    QTRY_VERIFY(t.viewRow(u"missing"_s) >= 0);
+    QTRY_COMPARE(lib.tracks()->count(), 2);
+    QCOMPARE(lib.sources()->entry(t.viewRow(u"missing"_s)).count, 1);
+
+    lib.selectSource(t.viewRow(u"missing"_s));
+    QCOMPARE(lib.viewKey(), u"missing"_s);
+    QCOMPARE(lib.statKind(), u"path"_s); // the table says where each file was
+    QCOMPARE(titlesOf(*lib.tracks()), QStringList{u"beta"_s});
+    QCOMPARE(lib.tracks()->data(lib.tracks()->index(0), LibraryTrackModel::PathRole).toString(),
+             t.pathOf(u"beta.wav"_s));
+    // The file is not there: neither playing nor queueing does anything.
+    QVERIFY(!lib.playSelected());
+    QCOMPARE(lib.addSelected(), 0);
+
+    QSignalSpy forgotten(&lib, &LibraryController::missingForgotten);
+    lib.forgetSelected(); // nothing selected: every listed track
+    QTRY_COMPARE(forgotten.count(), 1);
+    QCOMPARE(forgotten.first().first().toInt(), 1);
+    // The view has nothing left and leaves the list; the choice falls back to all music.
+    QTRY_COMPARE(t.viewRow(u"missing"_s), -1);
+    QCOMPARE(lib.viewKey(), QString());
+    QCOMPARE(lib.sourceRow(), 0);
+    QCOMPARE(lib.tracks()->count(), 2);
+
+    // Anywhere else it does nothing (a live track is never forgotten).
+    lib.forgetSelected();
+    QTest::qWait(200);
+    QCOMPARE(lib.tracks()->count(), 2);
+}
+
+void TestLibraryController::theDuplicatesViewListsTheCopiesWithTheirPlace() {
+    Fixture f;
+    {
+        LibraryDatabase db;
+        QVERIFY(db.open(f.dbPath));
+        QSqlQuery query(db.database());
+        QVERIFY(query.exec(u"INSERT INTO folders(id, path, added_at) VALUES (1, '/nowhere', 1)"_s));
+        const struct {
+            const char* path;
+            const char* title;
+            const char* artist;
+            int durationMs;
+        } rows[] = {
+            {"/nowhere/a/Bohemian.mp3", "Bohemian Rhapsody", "Queen", 354000},
+            {"/nowhere/b/Bohemian.flac", "bohemian rhapsody", "QUEEN", 354900},
+            {"/nowhere/c/Bohemian live.mp3", "Bohemian Rhapsody", "Queen", 421000}, // another take
+            {"/nowhere/a/Fernando.mp3", "Fernando", "Abba", 250000},
+        };
+        for (const auto& row : rows) {
+            query.prepare(
+                u"INSERT INTO tracks(folder_id, path, size_bytes, mtime_ms, title, artist,"
+                " duration_ms, added_at) VALUES (1, ?, 1, 1, ?, ?, ?, 1)"_s);
+            query.addBindValue(QString::fromUtf8(row.path));
+            query.addBindValue(QString::fromUtf8(row.title));
+            query.addBindValue(QString::fromUtf8(row.artist));
+            query.addBindValue(row.durationMs);
+            QVERIFY2(query.exec(), qPrintable(query.lastError().text()));
+        }
+    }
+    f.makeLibrary();
+    QVERIFY(f.library->available());
+    f.library->start(); // the folder cannot be read: nothing changes
+    LibraryController& lib = *f.library;
+    const int row = lib.sources()->find(
+        [](const LibraryEntry& e) { return e.kind == u"view"_s && e.key == u"duplicates"_s; });
+    QVERIFY(row >= 0);
+    QCOMPARE(lib.sources()->entry(row).count, 2); // the two copies, not the other take
+
+    lib.selectSource(row);
+    QCOMPARE(lib.viewKey(), u"duplicates"_s);
+    QCOMPARE(lib.statKind(), u"path"_s);
+    QCOMPARE(lib.tracks()->count(), 2);
+    QCOMPARE(lib.tracks()->data(lib.tracks()->index(0), LibraryTrackModel::PathRole).toString(),
+             u"/nowhere/a/Bohemian.mp3"_s);
+    QCOMPARE(lib.tracks()->data(lib.tracks()->index(1), LibraryTrackModel::PathRole).toString(),
+             u"/nowhere/b/Bohemian.flac"_s);
 }

@@ -6,6 +6,7 @@ QtObject {
     id: root
 
     signal folderNotice(string kind, string path, int merged)
+    signal missingForgotten(int count)
 
     property bool available: true
     property string errorString: ""
@@ -56,13 +57,13 @@ QtObject {
     function fill(n) {
         sources.clear(); artists.clear(); albums.clear(); tracks.clear()
         sources.append(all("all")); sources.append(entry("Music", 10, "/home/me/Music")); sources.append(entry("Podcasts", 2, "/home/me/Podcasts"))
-        for (const key of ["recent", "most", "never", "history"])
+        for (const key of ["recent", "most", "never", "history", "duplicates", "missing"])
             sources.append(viewEntry(key, 3))
         artists.append(all("all")); artists.append(entry("ABBA", 4)); artists.append(entry("Queen", 6))
         artists.append({ kind: "unknown", label: "", key: "", detail: "", entryId: 0, tracks: 2, albums: 0, year: 0 })
         albums.append(all("all")); albums.append(entry("Arrival", 4, "ABBA"))
         for (let i = 0; i < n; ++i)
-            tracks.append({ title: "Track " + (i + 1), artist: "Artist", album: "Album", duration: 60 + i, stat: 0, selected: false })
+            tracks.append({ title: "Track " + (i + 1), artist: "Artist", album: "Album", duration: 60 + i, stat: 0, path: "/home/me/Music/album/track" + (i + 1) + ".mp3", selected: false })
         tracks.selectedCount = 0
         tracks.totalSeconds = n * 60
         sourceRow = 0; artistRow = 0; albumRow = 0; folderId = 0; folderName = ""
@@ -75,7 +76,7 @@ QtObject {
         folderId = kind === "item" ? row : 0
         folderName = kind === "item" ? sources.get(row).label : ""
         view = kind === "view" ? sources.get(row).key : ""
-        statKind = view === "recent" ? "added" : (view === "most" ? "plays" : (view === "history" ? "played" : ""))
+        statKind = view === "recent" ? "added" : (view === "most" ? "plays" : (view === "history" ? "played" : (view === "duplicates" || view === "missing" ? "path" : "")))
     }
     function selectArtist(row) { log("artist:" + row); artistRow = row }
     function selectAlbum(row) { log("album:" + row); albumRow = row }
@@ -84,4 +85,5 @@ QtObject {
     function cancelScan() { log("cancel") }
     function playSelected() { log("play"); return true }
     function addSelected() { log("add"); return 1 }
+    function forgetSelected() { log("forget") }
 }

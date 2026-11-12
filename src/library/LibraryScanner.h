@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QThread>
 
 #include <functional>
@@ -38,6 +39,10 @@ public slots:
     void addFolder(const QString& path);
     /// Stops watching folder @p id and deletes its tracks.
     void removeFolder(qint64 id);
+    /// Deletes the tracks of @p paths that are flagged missing (see `forgetMissingTracks`); the
+    /// answer is `missingForgotten`. Like a removal, a decision of the user that `cancel()` leaves
+    /// alone.
+    void forgetMissing(const QStringList& paths);
     /// Incremental scan of folder @p id.
     void rescanFolder(qint64 id);
     /// Incremental scan of every watched folder.
@@ -57,6 +62,8 @@ signals:
     /// The answer to `addFolder()` (before its scan starts).
     void folderAdded(const pulse::library::AddFolderResult& result);
     void folderRemoved(qint64 id, bool ok);
+    /// The answer to `forgetMissing()`: how many rows were deleted (-1: the database refused).
+    void missingForgotten(int count);
     /// Rows of `tracks` were written or removed: views should reload.
     void libraryChanged();
     /// The database could not be opened: the library is not available.

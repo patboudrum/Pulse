@@ -25,6 +25,7 @@ TestCase {
         module.extraHeight = 0
         module.notice = ""
         module.confirmRemove.close()
+        module.confirmForget.close()
         module.list.contentY = 0
         module.list.currentIndex = -1
         module.lastTapRow = -1
@@ -54,7 +55,7 @@ TestCase {
     }
 
     function test_thePanesListTheirRowsAndWordTheSpecialOnes() {
-        compare(module.sourcesPane.list.count, 7) // all, two folders, four smart views
+        compare(module.sourcesPane.list.count, 9) // all, two folders, six smart views
         compare(module.artistPane.list.count, 4)
         compare(module.albumPane.list.count, 2)
         compare(module.artistPane.rowText("all", ""), "All artists")
@@ -66,6 +67,8 @@ TestCase {
         compare(module.sourcesPane.rowText("view", "", "most"), "Most played")
         compare(module.sourcesPane.rowText("view", "", "never"), "Never played")
         compare(module.sourcesPane.rowText("view", "", "history"), "History")
+        compare(module.sourcesPane.rowText("view", "", "duplicates"), "Duplicates")
+        compare(module.sourcesPane.rowText("view", "", "missing"), "Missing files")
     }
 
     function test_clickingAPaneRowAsksForThatChoice() {
@@ -411,5 +414,93 @@ TestCase {
         module.sourcesPane.list.forceLayout()
         mouseClick(module.sourcesPane.list, 40, module.sourcesPane.rowHeight * 4 + 5)
         compare(Library.calls, ["source:4"])
+    }
+
+    // --- 8.5: duplicates, missing files -------------------------------------------------------------
+
+    function test_theViewsOfFilesSayWhereEachFileIs() {
+        compare(module.statHeader("path"), "Location")
+        const panel = module.list.parent
+        const album = panel.albumWidth
+        verify(album > 0)
+        Library.selectSource(7) // "duplicates"
+        compare(Library.statKind, "path")
+        verify(panel.hasPath)
+        compare(panel.albumWidth, 0) // no album column: the room goes to the location
+        verify(panel.statWidth >= 150)
+        compare(panel.titleWidth + panel.artistWidth + panel.albumWidth + panel.statWidth + panel.timeWidth, panel.width - 24)
+        verify(panel.titleWidth > 120)
+        Library.selectSource(5) // "never": the usual columns are back
+        verify(!panel.hasPath)
+        compare(panel.albumWidth, album)
+    }
+
+    function test_theTableShowsThePathOfEachTrackInTheseViews() {
+        Library.selectSource(7)
+        list_forceLayout()
+        const row = module.list.itemAtIndex(0)
+        verify(row !== null)
+        let shown = []
+        for (const child of row.children) {
+            if (child.text !== undefined && child.visible)
+                shown.push(child.text)
+        }
+        verify(shown.indexOf("/home/me/Music/album/track1.mp3") >= 0, shown.join(" | "))
+        verify(shown.indexOf("Album") < 0) // the album cell is hidden
+    }
+    function list_forceLayout() { module.list.forceLayout() }
+
+    function test_emptyViewsSayWhy() {
+        Library.fill(0)
+        Library.view = "duplicates"
+        compare(module.emptyText(), "No duplicates: no two tracks share a title, an artist and a length.")
+        Library.view = "missing"
+        compare(module.emptyText(), "No file is missing.")
+    }
+
+    function test_missingTracksCannotBePlayedOnlyForgotten() {
+        verify(module.playButton.enabled)
+        verify(module.queueButton.enabled)
+        verify(!module.forgetButton.visible)
+        Library.selectSource(8) // "missing"
+        verify(!module.playButton.enabled)
+        verify(!module.queueButton.enabled)
+        verify(module.forgetButton.visible)
+        verify(module.forgetButton.enabled)
+        // The count label moves right of the extra button.
+        verify(module.countLabel.x >= module.forgetButton.x + module.forgetButton.width)
+
+        // Forgetting asks first, and says how many.
+        module.forgetButton.clicked()
+        verify(module.confirmForget.visible)
+        compare(module.confirmForget.count, 12) // nothing selected: every listed track
+        compare(Library.calls.filter(c => c === "forget").length, 0)
+        module.confirmForget.cancelButton.clicked()
+        verify(!module.confirmForget.visible)
+        compare(Library.calls.filter(c => c === "forget").length, 0)
+
+        module.list.forceActiveFocus()
+        Library.tracks.click(2, false, false)
+        module.forgetButton.clicked()
+        compare(module.confirmForget.count, 1)
+        module.confirmForget.confirmButton.clicked()
+        compare(Library.calls.filter(c => c === "forget").length, 1)
+        verify(!module.confirmForget.visible)
+    }
+
+    function test_forgettingIsAnsweredWithANotice() {
+        Library.missingForgotten(3)
+        compare(module.statusLabel.text, "3 missing tracks forgotten")
+        Library.missingForgotten(1)
+        compare(module.statusLabel.text, "1 missing track forgotten")
+        Library.missingForgotten(-1)
+        compare(module.statusLabel.text, "The library could not be updated")
+    }
+
+    function test_theForgetButtonDoesNothingOutsideTheMissingView() {
+        Library.selectSource(1)
+        verify(!module.forgetButton.visible)
+        module.askForget()
+        verify(!module.confirmForget.visible)
     }
 }

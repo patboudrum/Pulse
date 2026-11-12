@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 8.4** (library search, smart views, play counter).
+> Living document, updated at the end of each phase. Current state: **phase 8.5** (following the folders, missing / moved files, duplicates, the 50 000-track test).
 
 ## 1. Stack
 
@@ -10,7 +10,7 @@
 | Build | CMake ≥ 3.24, CMakePresets, Ninja (CI) |
 | Audio (step 2) | miniaudio via vcpkg (WASAPI / PipeWire-Pulse) — since 2.1; FFmpeg decoding (dynamic link) + TagLib tags — since 2.2; custom biquad EQ — since 4.1; KissFFT (via vcpkg) for the spectrum — since 2.5 |
 | Tags (planned, step 8) | TagLib |
-| Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2) |
+| Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2), duplicate index since 8.5 (migration 3) |
 | OS integration (planned, step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (MPRIS2), WinRT (SMTC), SNI tray |
 | Skins (planned, step 7) | Hybrid design tokens + assets (SVG/PNG/fonts), then optional JSON layout. **Skins never contain executable code.** |
 | Tests | QtTest, run through CTest |
@@ -34,7 +34,7 @@ src/metadata/    tag + audio-property reader (TagLib), Qt-free              [exi
 src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exists: PlayQueue]
 src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
                  (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
-src/library/     SQLite database: schema, migrations, connection, folder scanner, queries, full-text search, play counter (Qt Core + Sql; tags via pulse_metadata); later covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery, LibraryPlays; step 8, 9]
+src/library/     SQLite database: schema, migrations, connection, folder scanner, queries, full-text search, play counter (Qt Core + Sql; tags via pulse_metadata); later covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery, LibraryPlays, LibraryMissing, FolderWatcher; step 8, 9]
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
@@ -250,6 +250,21 @@ PlayerController.mediaChanged / stateChanged ─▶ LibraryController ─▶ Pla
 - `searchExpression()` turns what the user types into the `MATCH` text: every word a quoted prefix term, all required; punctuation separates words and nothing typed reaches FTS5 as syntax. Accents and case are folded by the tokenizer.
 - The search narrows **all three lists and the table**, inside the chosen source or view; the view's top-N is taken first, so "search inside History" means inside the 200.
 - `PlayTracker` is pure logic (fed by `LibraryController` with the time elapsed while the player is playing), so its rule is unit-tested without a clock.
+
+### Following the folders, missing files, duplicates (phase 8.5, ADR-0039)
+
+```
+scan of folder F ─▶ ScanSummary { …, adopted, directories[] }  ─▶ LibraryController ─▶ FolderWatcher.setDirectories(F, dirs)   (QFileSystemWatcher, UI thread)
+file created / deleted / moved in a watched directory ─▶ directoryChanged ─▶ folder F dirty ─(quiet 2 s, or 30 s at most)─▶ folderChanged(F) ─▶ scanner.rescanFolder(F) ─▶ (loop: new directories watched)
+Options ▸ Watch library folders ─▶ Settings.libraryWatch ─▶ main ─▶ Library.setWatching()   (on: rescanAll)
+end of a scan that added or lost files ─▶ adoptMovedFiles(): missing row + unambiguous never-played live row (size, length, title, artist, album) ─▶ history moves to the live row, missing row deleted
+sources list += Duplicates (always) · Missing files (only when something is missing)       entries of kind "view", key duplicates | missing; statKind "path" ─▶ Location column, no Album column
+Missing: Forget ─▶ Library.forgetSelected() ─▶ scanner.forgetMissing(paths) ─▶ forgetMissingTracks (WHERE missing = 1) ─▶ missingForgotten(n) ─▶ notice ; the entry leaves the list when nothing is missing
+LibrarySchema v3: idx_tracks_title_artist  ─▶ duplicateIdsSql(): t.id WHERE EXISTS (twin: same title+artist, |Δduration| ≤ 2 s, not missing)
+```
+
+- `FolderWatcher` is a plain `QObject` of `pulse_library` (Qt Core), tested with real files; it never scans, it only says *which* folder to scan. `LibraryScanner` gained one request, `forgetMissing`, which (like a removal) `cancel()` leaves alone.
+- `LibraryView` gained `Duplicates` and `Missing`; `Missing` is the only view whose base condition is `missing = 1`. `ViewStat::Path` makes the table's extra column show the `path` role.
 
 ### Internationalisation (phase 1.3)
 

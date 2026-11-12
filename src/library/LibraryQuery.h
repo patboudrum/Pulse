@@ -14,19 +14,30 @@ enum class LibraryView {
     MostPlayed,    ///< the `kViewLimit` most played tracks (played at least once), most first
     NeverPlayed,   ///< the tracks that were never played, in the order of a record collection
     History,       ///< the `kViewLimit` tracks played last, the latest first
+    /// The tracks that have a twin: same title and artist (any case) and a length within
+    /// `kDuplicateToleranceMs`, wherever they are in the library, the copies side by side. A track
+    /// with no title is never a duplicate (nothing says what it is).
+    Duplicates,
+    /// The tracks whose file is gone (flagged `missing` by a scan): the only view that lists them.
+    Missing,
 };
 
 /// How many tracks the ranking views (`RecentlyAdded`, `MostPlayed`, `History`) keep.
 inline constexpr int kViewLimit = 200;
 
+/// How far apart the lengths of two tracks may be for them to be the same recording (a re-encode
+/// or a different tag block changes the length by a few milliseconds, a radio edit by far more).
+inline constexpr qint64 kDuplicateToleranceMs = 2000;
+
 /// What the extra column of the track table says, which depends on the view: when the track was
-/// added, how many times it was played, when it was last played.
-enum class ViewStat { None, Added, Plays, LastPlayed };
+/// added, how many times it was played, when it was last played — or where the file is (`Path`:
+/// the `path` role; the views of tracks that need telling apart by their file).
+enum class ViewStat { None, Added, Plays, LastPlayed, Path };
 
 [[nodiscard]] ViewStat viewStat(LibraryView view);
 
 /// What the library module shows: every query below applies the same filter. Tracks flagged
-/// `missing` (their file is gone) are never listed.
+/// `missing` (their file is gone) are not listed, except by the `Missing` view.
 struct LibraryFilter {
     qint64 folderId = 0; ///< only the tracks of this watched folder; 0 = every folder
     LibraryView view = LibraryView::None;
@@ -87,6 +98,8 @@ struct ViewCounts {
     int mostPlayed = 0;
     int neverPlayed = 0;
     int history = 0;
+    int duplicates = 0; ///< tracks that have a twin (both copies count)
+    int missing = 0;    ///< tracks whose file is gone
 };
 
 /// The FTS5 `MATCH` expression for what the user typed: every word becomes a quoted prefix term
@@ -102,8 +115,10 @@ struct ViewCounts {
 /// The watched folders with their track counts, in the order they were added.
 [[nodiscard]] QList<FolderRow> queryFolders(QSqlDatabase db);
 
-/// How many tracks each smart view holds (missing tracks excluded).
-[[nodiscard]] ViewCounts queryViewCounts(QSqlDatabase db);
+/// How many tracks each smart view holds (the other views leave missing tracks out). Finding the
+/// duplicates is the dearest part (a self-join, tens of ms on 50 000 tracks): pass
+/// @p withDuplicates false to skip it (`duplicates` is then 0).
+[[nodiscard]] ViewCounts queryViewCounts(QSqlDatabase db, bool withDuplicates = true);
 
 /// The artists of the tracks that match @p filter's folder (its artist and album are ignored: the
 /// pane lists every artist so that another can be picked), sorted for the user's language

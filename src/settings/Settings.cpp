@@ -36,6 +36,7 @@ const QString kKeyPlaylistVisible = QStringLiteral("layout/playlistVisible");
 const QString kKeyPlaylistShaded = QStringLiteral("layout/playlistShaded");
 const QString kKeyLibraryVisible = QStringLiteral("layout/libraryVisible");
 const QString kKeyLibraryShaded = QStringLiteral("layout/libraryShaded");
+const QString kKeyLibraryWatch = QStringLiteral("library/watch");
 const QString kOldKeyEqualizerVisible = QStringLiteral("equalizer/visible");
 const QString kOldKeyEqualizerShaded = QStringLiteral("equalizer/shaded");
 const QString kOldKeyPlaylistVisible = QStringLiteral("playlist/visible");
@@ -238,6 +239,7 @@ void Settings::load() {
     m_playlistShaded = layoutFlag(kKeyPlaylistShaded, kOldKeyPlaylistShaded, m_playlistShaded);
     m_libraryVisible = parseBool(m_store->value(kKeyLibraryVisible), m_libraryVisible);
     m_libraryShaded = parseBool(m_store->value(kKeyLibraryShaded), m_libraryShaded);
+    m_libraryWatch = parseBool(m_store->value(kKeyLibraryWatch), m_libraryWatch);
     if (const QString mode = m_store->value(kKeyLayoutMode).toString().trimmed().toLower();
         layoutModes().contains(mode)) {
         m_layoutMode = mode;
@@ -486,6 +488,19 @@ void Settings::setLibraryShaded(bool shaded) {
     m_libraryShaded = shaded;
     store(kKeyLibraryShaded, m_libraryShaded);
     emit libraryShadedChanged();
+}
+
+bool Settings::libraryWatch() const {
+    return m_libraryWatch;
+}
+
+void Settings::setLibraryWatch(bool watch) {
+    if (watch == m_libraryWatch) {
+        return;
+    }
+    m_libraryWatch = watch;
+    store(kKeyLibraryWatch, m_libraryWatch);
+    emit libraryWatchChanged();
 }
 
 QStringList Settings::moduleOrder() const {

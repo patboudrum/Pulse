@@ -22,7 +22,7 @@ Item {
     // What the "all" and "unknown" rows say (the model only says which rows they are).
     property string allText: ""
     property string unknownText: ""
-    // What the smart-view rows say, by the view's key ("recent", "most", "never", "history").
+    // What the smart-view rows say, by the view's key ("recent", "most", "never", "history", "duplicates", "missing").
     property var viewTexts: ({})
     // Items (not the "all" row) are shown indented, like the children of a tree.
     property bool indented: false

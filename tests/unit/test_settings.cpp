@@ -30,6 +30,7 @@ private slots:
     void playlistVisibilityIsPersisted();
     void shadedModulesArePersisted();
     void libraryModuleIsHiddenByDefaultAndRemembered();
+    void libraryWatchingIsOnByDefaultAndRemembered();
     void moduleOrderIsPersisted();
     void moduleOrderIsAlwaysValid();
     void layoutModeIsPersistedAndValidated();
@@ -486,6 +487,26 @@ void TestSettings::libraryModuleIsHiddenByDefaultAndRemembered() {
     Settings broken(pathIn(other));
     QVERIFY(!broken.libraryVisible());
     QVERIFY(!broken.libraryShaded());
+}
+
+void TestSettings::libraryWatchingIsOnByDefaultAndRemembered() {
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QVERIFY(settings.libraryWatch());
+        QSignalSpy changed(&settings, &Settings::libraryWatchChanged);
+        settings.setLibraryWatch(true); // no change: no signal
+        QCOMPARE(changed.count(), 0);
+        settings.setLibraryWatch(false);
+        QCOMPARE(changed.count(), 1);
+    }
+    Settings reloaded(pathIn(dir));
+    QVERIFY(!reloaded.libraryWatch());
+
+    QTemporaryDir other;
+    writeFile(other.filePath(QStringLiteral("pulse.ini")), "[library]\nwatch=perhaps\n");
+    Settings broken(pathIn(other));
+    QVERIFY(broken.libraryWatch()); // rubbish reads as the default
 }
 
 void TestSettings::moduleOrderIsPersisted() {

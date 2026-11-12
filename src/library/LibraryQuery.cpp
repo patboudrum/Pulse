@@ -41,11 +41,20 @@ struct Where {
     QVariantList args;
 };
 
+/// The ids of the tracks that have a twin. The twin is looked up by the `(title, artist)` index.
+QString duplicateIdsSql() {
+    return u"SELECT t.id FROM tracks t WHERE t.missing = 0 AND t.title <> '' AND EXISTS ("
+           "SELECT 1 FROM tracks o WHERE o.title = t.title AND o.artist = t.artist"
+           " AND o.id <> t.id AND o.missing = 0"
+           " AND ABS(o.duration_ms - t.duration_ms) <= " +
+           QString::number(kDuplicateToleranceMs) + u")";
+}
+
 Where buildWhere(const LibraryFilter& filter, bool withArtist, bool withAlbum) {
     Where where;
     // What every track of the library must satisfy, and the folder it belongs to; the view's inner
     // selection (the "last 200") starts from the same set.
-    QString base = u"missing = 0"_s;
+    QString base = filter.view == LibraryView::Missing ? u"missing = 1"_s : u"missing = 0"_s;
     QVariantList baseArgs;
     if (filter.folderId != 0) {
         base += u" AND folder_id = ?"_s;
@@ -76,6 +85,11 @@ Where buildWhere(const LibraryFilter& filter, bool withArtist, bool withAlbum) {
     case LibraryView::History:
         ranking(u" AND last_played_at IS NOT NULL"_s, u"last_played_at DESC, id DESC"_s);
         break;
+    case LibraryView::Duplicates:
+        where.sql += u" AND id IN (" + duplicateIdsSql() + u")";
+        break;
+    case LibraryView::Missing:
+        break; // `base` is all it takes
     }
 
     if (withArtist && !filter.anyArtist) {
@@ -149,6 +163,9 @@ ViewStat viewStat(LibraryView view) {
         return ViewStat::Plays;
     case LibraryView::History:
         return ViewStat::LastPlayed;
+    case LibraryView::Duplicates:
+    case LibraryView::Missing:
+        return ViewStat::Path;
     case LibraryView::None:
     case LibraryView::NeverPlayed:
         break;
@@ -179,23 +196,30 @@ QString searchExpression(const QString& text) {
     return terms.join(u' ');
 }
 
-ViewCounts queryViewCounts(QSqlDatabase db) {
+ViewCounts queryViewCounts(QSqlDatabase db, bool withDuplicates) {
     ViewCounts counts;
     QSqlQuery query(db);
     if (!run(query,
-             u"SELECT COUNT(*), SUM(play_count > 0), SUM(last_played_at IS NOT NULL) "
-             "FROM tracks WHERE missing = 0"_s,
+             u"SELECT SUM(missing = 0), SUM(missing = 0 AND play_count > 0),"
+             " SUM(missing = 0 AND last_played_at IS NOT NULL), SUM(missing = 1) FROM tracks"_s,
              {}) ||
         !query.next()) {
         return counts;
     }
-    const int total = query.value(0).toInt();
-    const int played = query.value(1).toInt(); // NULL (no rows) reads as 0
+    const int total = query.value(0).toInt(); // NULL (no rows) reads as 0
+    const int played = query.value(1).toInt();
     const int everPlayed = query.value(2).toInt();
+    counts.missing = query.value(3).toInt();
     counts.recentlyAdded = std::min(total, kViewLimit);
     counts.mostPlayed = std::min(played, kViewLimit);
     counts.neverPlayed = total - played;
     counts.history = std::min(everPlayed, kViewLimit);
+    if (withDuplicates && total > 1) {
+        QSqlQuery dup(db);
+        if (run(dup, u"SELECT COUNT(*) FROM (" + duplicateIdsSql() + u")", {}) && dup.next()) {
+            counts.duplicates = dup.value(0).toInt();
+        }
+    }
     return counts;
 }
 
@@ -326,6 +350,7 @@ QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter) {
             case ViewStat::LastPlayed:
                 row.stat = raw.lastPlayed;
                 break;
+            case ViewStat::Path: // the `path` role says it
             case ViewStat::None:
                 break;
             }
@@ -347,14 +372,29 @@ QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter) {
     const QHash<QString, int> groupRank = rankNames(collator, groups);
     const QHash<QString, int> albumRank = rankNames(collator, albums);
 
+    // The duplicates are listed copy by copy: by title, then artist (so that twins are side by
+    // side), then length, then where they are.
+    const bool byTitle = filter.view == LibraryView::Duplicates;
+    QHash<QString, int> titleRank;
+    if (byTitle) {
+        QStringList titles;
+        titles.reserve(static_cast<qsizetype>(raws.size()));
+        for (const Raw& raw : raws) {
+            titles.append(raw.row.title);
+        }
+        titleRank = rankNames(collator, titles);
+    }
+
     struct Key {
+        int title;
         int artist;
         int album;
     };
     std::vector<Key> keys;
     keys.reserve(raws.size());
     for (const Raw& raw : raws) {
-        keys.push_back({rankOf(groupRank, raw.group), rankOf(albumRank, raw.row.album)});
+        keys.push_back({byTitle ? rankOf(titleRank, raw.row.title) : 0,
+                        rankOf(groupRank, raw.group), rankOf(albumRank, raw.row.album)});
     }
     std::vector<std::size_t> order(raws.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
@@ -370,6 +410,18 @@ QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter) {
         }
         const Key& ka = keys[a];
         const Key& kb = keys[b];
+        if (byTitle) {
+            if (ka.title != kb.title) {
+                return ka.title < kb.title;
+            }
+            if (ka.artist != kb.artist) {
+                return ka.artist < kb.artist;
+            }
+            if (ra.durationMs != rb.durationMs) {
+                return ra.durationMs < rb.durationMs;
+            }
+            return ra.path < rb.path;
+        }
         if (ka.artist != kb.artist) {
             return ka.artist < kb.artist;
         }

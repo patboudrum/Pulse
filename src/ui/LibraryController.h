@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/FolderWatcher.h"
 #include "library/LibraryDatabase.h"
 #include "library/LibraryPlays.h"
 #include "library/LibraryQuery.h"
@@ -79,11 +80,18 @@ class LibraryController : public QObject {
     Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY searchTextChanged)
     /// A search is applied (the typed text holds at least one word): the lists are narrowed.
     Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
-    /// The smart view chosen: "" (none), "recent", "most", "never" or "history".
+    /// The smart view chosen: "" (none), "recent", "most", "never", "history", "duplicates" or
+    /// "missing".
     Q_PROPERTY(QString view READ viewKey NOTIFY selectionChanged)
-    /// What the track table's `stat` role holds in this view: "" (nothing: no extra column),
-    /// "added", "plays" or "played".
+    /// What the track table's extra column shows in this view: "" (nothing: no extra column),
+    /// "added", "plays" or "played" (the `stat` role), or "path" (the `path` role).
     Q_PROPERTY(QString statKind READ statKind NOTIFY selectionChanged)
+
+    /// The watched folders are followed while PULSE runs (a file that appears, goes or moves is
+    /// picked up after a quiet moment). `watchLimited`: the system would not let every directory
+    /// be watched (its limit); the rest is only seen by a rescan.
+    Q_PROPERTY(bool watching READ watching WRITE setWatching NOTIFY watchingChanged)
+    Q_PROPERTY(bool watchLimited READ watchLimited NOTIFY watchingChanged)
 
     Q_PROPERTY(pulse::ui::LibraryEntryModel* sources READ sources CONSTANT)
     Q_PROPERTY(pulse::ui::LibraryEntryModel* artists READ artists CONSTANT)
@@ -131,6 +139,12 @@ public:
     [[nodiscard]] QString viewKey() const;
     [[nodiscard]] QString statKind() const;
     void setSearchText(const QString& text);
+    [[nodiscard]] bool watching() const { return m_watcher.enabled(); }
+    [[nodiscard]] bool watchLimited() const { return m_watcher.limited(); }
+    /// Turning it on scans every folder again: what happened while it was off is not known.
+    void setWatching(bool watching);
+    /// The folder watcher (for tests, which set its timing).
+    [[nodiscard]] pulse::library::FolderWatcher* watcher() { return &m_watcher; }
 
     /// How long after the last keystroke the search is run (ms).
     static constexpr int searchDelayMs = 150;
@@ -162,6 +176,11 @@ public:
     /// Returns how many were added.
     Q_INVOKABLE int addSelected();
 
+    /// Forgets the selected tracks of the *Missing* view (every listed one when none is selected):
+    /// their rows and play history are deleted. Nothing happens in any other view. The answer is
+    /// `missingForgotten`.
+    Q_INVOKABLE void forgetSelected();
+
     /// Counts one play of the track stored under @p path now (what `PlayTracker` triggers; public
     /// for tests). False when the library does not hold it.
     bool recordPlay(const QString& path);
@@ -176,6 +195,9 @@ signals:
     void scanningChanged();
     void scanProgressChanged();
     void foldersChanged();
+    void watchingChanged();
+    /// How many tracks `forgetSelected()` deleted (-1: the database refused).
+    void missingForgotten(int count);
     void selectionChanged();
     /// Something about a folder the user should be told. @p kind: "added" (new folder; @p path
     /// is it, @p merged the folders it absorbed), "alreadyWatched", "covered" (@p path is the
@@ -184,7 +206,8 @@ signals:
     void folderNotice(const QString& kind, const QString& path, int merged);
 
 private:
-    void reloadFolders();
+    /// @p withDuplicates false keeps the last count of duplicates (a play cannot change it).
+    void reloadFolders(bool withDuplicates = true);
     void reloadArtists();
     void reloadAlbums();
     void reloadTracks();
@@ -213,6 +236,8 @@ private:
     bool m_scanning = false;
     int m_scanSeen = 0;
     int m_folderCount = 0;
+    int m_duplicateCount = 0;
+    pulse::library::FolderWatcher m_watcher;
     pulse::library::LibraryView m_view = pulse::library::LibraryView::None;
     QString m_searchText; ///< what the box says
     QString m_search;     ///< what the lists are narrowed by (the box's text, a moment later)

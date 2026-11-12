@@ -16,8 +16,8 @@ namespace {
 //    (phase 8.3).
 //  - Paths are the absolute, cleaned path as the scanner saw it, compared byte for byte (BINARY).
 //
-// Version 1 is the schema of phase 8.1, version 2 adds the full-text index of phase 8.4. Duplicate
-// detection (8.5) is a later step.
+// Version 1 is the schema of phase 8.1, version 2 adds the full-text index of phase 8.4, version 3
+// the index that duplicate detection of phase 8.5 looks tracks up by.
 Migration schemaV1() {
     Migration step;
     step.version = 1;
@@ -142,8 +142,24 @@ Migration schemaV2() {
     return step;
 }
 
+// Version 3: duplicate detection (phase 8.5).
+//
+// Two tracks are duplicates when they have the same title and artist (case-insensitively, the
+// columns' NOCASE) and lengths within two seconds of each other: `(title, artist)` is what finds
+// the other copies of a track without reading the whole table for each one. No column is added: a
+// stored "duplicate key" would go stale each time the scanner re-tags a file, a query cannot.
+Migration schemaV3() {
+    Migration step;
+    step.version = 3;
+    step.description = u"Index for duplicate detection"_s;
+    step.statements = {
+        u"CREATE INDEX idx_tracks_title_artist ON tracks(title, artist)"_s,
+    };
+    return step;
+}
+
 QList<Migration> buildMigrations() {
-    return {schemaV1(), schemaV2()};
+    return {schemaV1(), schemaV2(), schemaV3()};
 }
 
 } // namespace

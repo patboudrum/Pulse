@@ -49,5 +49,9 @@ pulse_add_test(test_librarydatabase test_librarydatabase.cpp LIBS pulse::library
 pulse_add_test(test_libraryscan test_libraryscan.cpp LIBS pulse::library)
 pulse_add_test(test_libraryquery test_libraryquery.cpp LIBS pulse::library)
 pulse_add_test(test_librarysearch test_librarysearch.cpp LIBS pulse::library)
+pulse_add_test(test_librarywatch test_librarywatch.cpp LIBS pulse::library)
 pulse_add_test(test_librarycontroller test_librarycontroller.cpp LIBS pulse::ui pulse::library pulse::audio pulse::metadata pulse::playback pulse::playlist)
+# The 50 000-track load test (8.5): a few tens of seconds, labelled so that `ctest -LE load` leaves it out.
+pulse_add_test(test_libraryload test_libraryload.cpp LIBS pulse::ui pulse::library pulse::audio pulse::metadata pulse::playback pulse::playlist)
+set_tests_properties(test_libraryload PROPERTIES LABELS load TIMEOUT 900)
 pulse_add_test(test_playlistpersistence test_playlistpersistence.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)

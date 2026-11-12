@@ -182,6 +182,10 @@ int main(int argc, char* argv[]) {
 
     // What the library knew is listed, and the watched folders are looked at again for new, changed
     // and removed files (in the background; cheap when nothing changed).
+    // Following the folders is the user's choice (Options menu), remembered.
+    library.setWatching(settings.libraryWatch());
+    QObject::connect(&settings, &pulse::settings::Settings::libraryWatchChanged, &library,
+                     [&settings, &library] { library.setWatching(settings.libraryWatch()); });
     library.start();
 
     // Files and folders named on the command line replace the (empty) playlist and start playing.

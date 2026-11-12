@@ -101,6 +101,13 @@ MenuBar {
             }
         }
 
+        // Whether the library follows its folders while PULSE runs (a file that appears or goes is picked up).
+        PulseMenuItem {
+            text: qsTr("Watch library folders")
+            marked: Settings.libraryWatch
+            onTriggered: Settings.libraryWatch = !Settings.libraryWatch
+        }
+
         // How the spectrum is computed (the analyzer is drawn in the player's display; View ▸ Visualization picks
         // what is drawn). Not remembered between runs yet.
         PulseMenu {

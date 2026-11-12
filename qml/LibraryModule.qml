@@ -49,12 +49,12 @@ Item {
 
     // A dialog is open: the window's bare-key shortcuts leave the keys to it.
     // (Typing in the search box too: a letter typed there is not a command.)
-    readonly property bool popupOpen: confirmRemove.visible || searchField.activeFocus
+    readonly property bool popupOpen: confirmRemove.visible || confirmForget.visible || searchField.activeFocus
 
     readonly property int margin: 12
     readonly property int rowHeight: 22
     readonly property int headerHeight: 32     // the buttons
-    readonly property int panesHeight: 140     // six rows of the sources: all music, one folder, the four views
+    readonly property int panesHeight: 140     // six rows of the sources (all music, one folder, the views: the list scrolls)
     readonly property int searchHeight: 28     // the search box and the space around it
     readonly property int tableHeaderHeight: 20
     readonly property int footerHeight: 30
@@ -77,6 +77,8 @@ Item {
     property alias removeButton: removeButton
     property alias playButton: playButton
     property alias queueButton: queueButton
+    property alias forgetButton: forgetButton
+    property alias confirmForget: confirmForget
     property alias sourcesPane: sourcesPane
     property alias artistPane: artistPane
     property alias albumPane: albumPane
@@ -109,6 +111,8 @@ Item {
             return qsTr("Plays")
         case "played":
             return qsTr("Last played")
+        case "path":
+            return qsTr("Location")
         }
         return ""
     }
@@ -140,6 +144,10 @@ Item {
             return qsTr("Nothing has been played yet.")
         if (Library.view === "never")
             return qsTr("Every track has been played.")
+        if (Library.view === "duplicates")
+            return qsTr("No duplicates: no two tracks share a title, an artist and a length.")
+        if (Library.view === "missing")
+            return qsTr("No file is missing.")
         return qsTr("No tracks here.")
     }
 
@@ -180,6 +188,20 @@ Item {
         default:
             return qsTr("The library could not be updated")
         }
+    }
+
+    function forgottenText(count) {
+        if (count < 0)
+            return qsTr("The library could not be updated")
+        return count === 1 ? qsTr("1 missing track forgotten") : qsTr("%1 missing tracks forgotten").arg(count)
+    }
+
+    // Asks before forgetting the missing tracks: their play counts go with them.
+    function askForget() {
+        if (Library.view !== "missing" || Library.tracks.count === 0)
+            return
+        confirmForget.count = Library.tracks.selectedCount > 0 ? Library.tracks.selectedCount : Library.tracks.count
+        confirmForget.open()
     }
 
     // Moves the cursor to @p row and selects it (or, with @p extend, the range up to it).
@@ -228,6 +250,10 @@ Item {
         target: Library
         function onFolderNotice(kind, path, merged) {
             root.notice = root.noticeText(kind, path, merged)
+            noticeTimer.restart()
+        }
+        function onMissingForgotten(count) {
+            root.notice = root.forgottenText(count)
             noticeTimer.restart()
         }
     }
@@ -357,7 +383,9 @@ Item {
                     "recent": qsTr("Recently added"),
                     "most": qsTr("Most played"),
                     "never": qsTr("Never played"),
-                    "history": qsTr("History")
+                    "history": qsTr("History"),
+                    "duplicates": qsTr("Duplicates"),
+                    "missing": qsTr("Missing files")
                 })
                 indented: true
                 onRowChosen: row => Library.selectSource(row)
@@ -493,9 +521,12 @@ Item {
         // the rest.
         readonly property bool hasStat: Library.statKind !== ""
         readonly property int timeWidth: 46
-        readonly property int statWidth: hasStat ? (Library.statKind === "plays" ? 56 : (Library.statKind === "played" ? 116 : 84)) : 0
+        // The views of files (duplicates, missing) say where each file is: a wide column, and no album column to
+        // make room for it.
+        readonly property bool hasPath: Library.statKind === "path"
+        readonly property int statWidth: hasStat ? (hasPath ? 170 : (Library.statKind === "plays" ? 56 : (Library.statKind === "played" ? 116 : 84))) : 0
         readonly property int artistWidth: Math.round((width - 24 - statWidth) * 0.24)
-        readonly property int albumWidth: Math.round((width - 24 - statWidth) * 0.24)
+        readonly property int albumWidth: hasPath ? 0 : Math.round((width - 24 - statWidth) * 0.24)
         readonly property int titleWidth: width - 24 - timeWidth - statWidth - artistWidth - albumWidth
 
         Item {
@@ -528,6 +559,7 @@ Item {
             HeaderText {
                 x: panel.titleWidth + panel.artistWidth
                 width: panel.albumWidth
+                visible: !panel.hasPath
                 text: qsTr("Album").toUpperCase()
             }
             HeaderText {
@@ -589,6 +621,7 @@ Item {
                 required property string album
                 required property real duration
                 required property real stat
+                required property string path
                 required property bool selected
 
                 width: ListView.view.width
@@ -631,6 +664,7 @@ Item {
                     font.pixelSize: 11
                 }
                 Cell {
+                    visible: !panel.hasPath
                     x: panel.titleWidth + panel.artistWidth + 4
                     width: panel.albumWidth - 6
                     text: row.album
@@ -641,7 +675,9 @@ Item {
                     visible: panel.hasStat
                     x: panel.titleWidth + panel.artistWidth + panel.albumWidth + 4
                     width: panel.statWidth - 6
-                    text: root.formatStat(Library.statKind, row.stat)
+                    text: panel.hasPath ? row.path : root.formatStat(Library.statKind, row.stat)
+                    // A path is told apart by its end: the file name and the folder it is in.
+                    elide: panel.hasPath ? Text.ElideLeft : Text.ElideRight
                     color: Theme.textMuted
                     font.pixelSize: 11
                 }
@@ -796,7 +832,7 @@ Item {
                 text: qsTr("Play")
                 accessibleName: qsTr("Play the tracks")
                 toolTip: qsTr("Play the selected tracks, or every listed track when none is selected (replaces the playlist)")
-                enabled: Library.tracks.count > 0
+                enabled: Library.tracks.count > 0 && Library.view !== "missing"
                 onClicked: Library.playSelected()
             }
             PulseTextButton {
@@ -809,13 +845,28 @@ Item {
                 text: qsTr("Add to playlist")
                 accessibleName: qsTr("Add the tracks to the playlist")
                 toolTip: qsTr("Add the selected tracks, or every listed track when none is selected, to the end of the playlist")
-                enabled: Library.tracks.count > 0
+                enabled: Library.tracks.count > 0 && Library.view !== "missing"
                 onClicked: Library.addSelected()
+            }
+            // Only in the view of missing files: drops them (and their play counts) from the library.
+            PulseTextButton {
+                id: forgetButton
+                visible: Library.view === "missing"
+                anchors {
+                    left: queueButton.right
+                    leftMargin: 6
+                    verticalCenter: parent.verticalCenter
+                }
+                text: qsTr("Forget")
+                accessibleName: qsTr("Forget the missing tracks")
+                toolTip: qsTr("Remove the selected missing tracks, or all of them when none is selected, from the library")
+                enabled: Library.tracks.count > 0
+                onClicked: root.askForget()
             }
             Text {
                 id: countLabel
                 anchors {
-                    left: queueButton.right
+                    left: forgetButton.visible ? forgetButton.right : queueButton.right
                     leftMargin: 10
                     right: parent.right
                     verticalCenter: parent.verticalCenter
@@ -836,6 +887,43 @@ Item {
                 font.pixelSize: 11
             }
         }
+    }
+
+    // "Forget" asks first: a missing track leaves the library for good, with its play counts.
+    PulseDialog {
+        id: confirmForget
+        title: qsTr("Forget the missing tracks?")
+        property int count: 0
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: confirmForget.count === 1
+                  ? qsTr("This track will leave the library, with its play counts. If its file comes back, a scan will add it again as a new track.")
+                  : qsTr("These %1 tracks will leave the library, with their play counts. If their files come back, a scan will add them again as new tracks.").arg(confirmForget.count)
+            color: Theme.text
+            font.family: Theme.fontFamily
+            font.pixelSize: 12
+        }
+        Row {
+            spacing: 8
+            topPadding: 8
+            PulseTextButton {
+                id: forgetConfirmButton
+                text: qsTr("Forget")
+                onClicked: {
+                    Library.forgetSelected()
+                    confirmForget.close()
+                }
+            }
+            PulseTextButton {
+                id: forgetCancelButton
+                text: qsTr("Cancel")
+                onClicked: confirmForget.close()
+            }
+        }
+        property alias confirmButton: forgetConfirmButton
+        property alias cancelButton: forgetCancelButton
     }
 
     // "Remove" asks first: the folder's tracks leave the library, with their play counts.

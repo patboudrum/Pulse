@@ -1,6 +1,7 @@
 #include "library/LibraryScanner.h"
 
 #include "library/LibraryDatabase.h"
+#include "library/LibraryMissing.h"
 
 #include <QMetaObject>
 
@@ -63,6 +64,14 @@ public:
         }
     }
 
+    void forgetMissing(const QStringList& paths) {
+        const int removed = forgetMissingTracks(m_db.database(), paths);
+        emit missingForgotten(removed);
+        if (removed > 0) {
+            emit libraryChanged();
+        }
+    }
+
     void rescanFolder(qint64 id, quint64 epoch) {
         for (const WatchedFolder& folder : watchedFolders(m_db.database())) {
             if (folder.id == id) {
@@ -88,6 +97,7 @@ signals:
     void folderScanned(const pulse::library::ScanSummary& summary);
     void folderAdded(const pulse::library::AddFolderResult& result);
     void folderRemoved(qint64 id, bool ok);
+    void missingForgotten(int count);
     void libraryChanged();
     void unavailable(const QString& message);
 
@@ -136,6 +146,7 @@ LibraryScanner::LibraryScanner(const QString& databasePath, QObject* parent)
     connect(m_worker, &Worker::folderScanned, this, &LibraryScanner::folderScanned);
     connect(m_worker, &Worker::folderAdded, this, &LibraryScanner::folderAdded);
     connect(m_worker, &Worker::folderRemoved, this, &LibraryScanner::folderRemoved);
+    connect(m_worker, &Worker::missingForgotten, this, &LibraryScanner::missingForgotten);
     connect(m_worker, &Worker::libraryChanged, this, &LibraryScanner::libraryChanged);
     connect(m_worker, &Worker::unavailable, this, &LibraryScanner::unavailable);
     m_thread.setObjectName(QStringLiteral("pulse-library-scanner"));
@@ -175,6 +186,10 @@ void LibraryScanner::addFolder(const QString& path) {
 void LibraryScanner::removeFolder(qint64 id) {
     // Removing a folder is a decision of the user, not part of a scan: `cancel()` does not drop it.
     post([id](Worker& worker, quint64) { worker.removeFolder(id); }, false);
+}
+
+void LibraryScanner::forgetMissing(const QStringList& paths) {
+    post([paths](Worker& worker, quint64) { worker.forgetMissing(paths); }, false);
 }
 
 void LibraryScanner::rescanFolder(qint64 id) {

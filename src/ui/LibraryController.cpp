@@ -40,6 +40,10 @@ QString viewKeyOf(LibraryView view) {
         return u"never"_s;
     case LibraryView::History:
         return u"history"_s;
+    case LibraryView::Duplicates:
+        return u"duplicates"_s;
+    case LibraryView::Missing:
+        return u"missing"_s;
     case LibraryView::None:
         break;
     }
@@ -47,8 +51,9 @@ QString viewKeyOf(LibraryView view) {
 }
 
 LibraryView viewOfKey(const QString& key) {
-    for (const LibraryView view : {LibraryView::RecentlyAdded, LibraryView::MostPlayed,
-                                   LibraryView::NeverPlayed, LibraryView::History}) {
+    for (const LibraryView view :
+         {LibraryView::RecentlyAdded, LibraryView::MostPlayed, LibraryView::NeverPlayed,
+          LibraryView::History, LibraryView::Duplicates, LibraryView::Missing}) {
         if (viewKeyOf(view) == key) {
             return view;
         }
@@ -100,6 +105,13 @@ LibraryController::LibraryController(PlayerController& player, const QString& da
 
     m_scanner = std::make_unique<pulse::library::LibraryScanner>(databasePath);
     auto* scanner = m_scanner.get();
+
+    // Following the folders: what the watcher hears becomes a scan of that folder; what a scan
+    // walked becomes what is watched.
+    connect(&m_watcher, &pulse::library::FolderWatcher::folderChanged, this,
+            [this](qint64 id) { m_scanner->rescanFolder(id); });
+    connect(&m_watcher, &pulse::library::FolderWatcher::limitedChanged, this,
+            &LibraryController::watchingChanged);
     connect(scanner, &pulse::library::LibraryScanner::started, this, [this] {
         m_scanSeen = 0;
         emit scanProgressChanged();
@@ -121,8 +133,12 @@ LibraryController::LibraryController(PlayerController& player, const QString& da
             [this](const pulse::library::ScanSummary& summary) {
                 if (!summary.error.isEmpty()) {
                     emit folderNotice(u"unreadable"_s, summary.folder, 0);
+                } else if (!summary.cancelled && !summary.directories.isEmpty()) {
+                    m_watcher.setDirectories(summary.folderId, summary.directories);
                 }
             });
+    connect(scanner, &pulse::library::LibraryScanner::missingForgotten, this,
+            &LibraryController::missingForgotten);
     connect(scanner, &pulse::library::LibraryScanner::folderAdded, this,
             [this](const pulse::library::AddFolderResult& result) {
                 switch (result.status) {
@@ -202,6 +218,8 @@ QString LibraryController::statKind() const {
         return u"plays"_s;
     case pulse::library::ViewStat::LastPlayed:
         return u"played"_s;
+    case pulse::library::ViewStat::Path:
+        return u"path"_s;
     case pulse::library::ViewStat::None:
         break;
     }
@@ -259,10 +277,15 @@ LibraryFilter LibraryController::trackFilter() const {
     return f;
 }
 
-void LibraryController::reloadFolders() {
+void LibraryController::reloadFolders(bool withDuplicates) {
     const QList<pulse::library::FolderRow> folders = pulse::library::queryFolders(m_db.database());
     const bool hadFolders = m_folderCount > 0;
     m_folderCount = static_cast<int>(folders.size());
+    QList<qint64> folderIds;
+    for (const auto& folder : folders) {
+        folderIds.append(folder.id);
+    }
+    m_watcher.retainFolders(folderIds); // a removed folder is no longer followed
 
     std::vector<LibraryEntry> entries;
     LibraryEntry all;
@@ -282,13 +305,26 @@ void LibraryController::reloadFolders() {
     entries.front().count = total;
 
     // The smart views follow the folders.
-    const pulse::library::ViewCounts counts = pulse::library::queryViewCounts(m_db.database());
-    const std::pair<LibraryView, int> views[] = {
+    const pulse::library::ViewCounts counts =
+        pulse::library::queryViewCounts(m_db.database(), withDuplicates);
+    if (withDuplicates) {
+        m_duplicateCount = counts.duplicates;
+    }
+    // *Duplicates* is always there (an empty answer is an answer); *Missing* only while a file is
+    // missing: it is an exception, not a place to go.
+    std::vector<std::pair<LibraryView, int>> views = {
         {LibraryView::RecentlyAdded, counts.recentlyAdded},
         {LibraryView::MostPlayed, counts.mostPlayed},
         {LibraryView::NeverPlayed, counts.neverPlayed},
         {LibraryView::History, counts.history},
+        {LibraryView::Duplicates, m_duplicateCount},
     };
+    if (counts.missing > 0) {
+        views.emplace_back(LibraryView::Missing, counts.missing);
+    }
+    if (m_view == LibraryView::Missing && counts.missing == 0) {
+        m_view = LibraryView::None; // the last missing track was forgotten, or came back
+    }
     for (const auto& [view, count] : views) {
         LibraryEntry entry;
         entry.kind = u"view"_s;
@@ -517,6 +553,24 @@ void LibraryController::rescanAll() {
     }
 }
 
+void LibraryController::setWatching(bool watching) {
+    if (watching == m_watcher.enabled()) {
+        return;
+    }
+    m_watcher.setEnabled(watching);
+    emit watchingChanged();
+    if (watching && m_available) {
+        m_scanner->rescanAll(); // what happened while it was off is unknown
+    }
+}
+
+void LibraryController::forgetSelected() {
+    if (!m_available || m_view != LibraryView::Missing) {
+        return;
+    }
+    m_scanner->forgetMissing(chosenPaths());
+}
+
 void LibraryController::cancelScan() {
     if (m_available) {
         m_scanner->cancel();
@@ -563,7 +617,7 @@ bool LibraryController::recordPlay(const QString& path) {
     if (followsPlays(m_view)) {
         scheduleReload(); // the track may enter or leave the list, or move in it
     } else {
-        reloadFolders(); // only the counts next to the smart views changed
+        reloadFolders(false); // only the counts next to the smart views changed
     }
     return true;
 }
@@ -576,6 +630,9 @@ QStringList LibraryController::chosenPaths() const {
 }
 
 bool LibraryController::playSelected() {
+    if (m_view == LibraryView::Missing) {
+        return false; // the files are not there
+    }
     const QStringList paths = chosenPaths();
     if (paths.isEmpty()) {
         return false;
@@ -589,6 +646,9 @@ bool LibraryController::playSelected() {
 }
 
 int LibraryController::addSelected() {
+    if (m_view == LibraryView::Missing) {
+        return 0;
+    }
     const QStringList paths = chosenPaths();
     if (paths.isEmpty()) {
         return 0;

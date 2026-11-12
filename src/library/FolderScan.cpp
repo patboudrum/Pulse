@@ -1,5 +1,6 @@
 #include "library/FolderScan.h"
 
+#include "library/LibraryMissing.h"
 #include "metadata/TagReader.h"
 #include "playlist/MediaFiles.h"
 
@@ -125,6 +126,7 @@ ScanSummary scanFolder(QSqlDatabase db, qint64 folderId, const QString& rootPath
 
     const QString root = QDir::cleanPath(rootPath);
     ScanSummary summary;
+    summary.folderId = folderId;
     summary.folder = root;
 
     const auto isCancelled = [&] { return cancelled && cancelled(); };
@@ -190,6 +192,7 @@ ScanSummary scanFolder(QSqlDatabase db, qint64 folderId, const QString& rootPath
     };
     QList<Pending> stack{{root, 0}};
     QSet<QString> visited;
+    QStringList walked;
     bool stopped = false;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
 
@@ -200,6 +203,7 @@ ScanSummary scanFolder(QSqlDatabase db, qint64 folderId, const QString& rootPath
             continue; // not readable any more, or already walked through another link
         }
         visited.insert(canonical);
+        walked.append(current.dir);
 
         const QFileInfoList entries =
             QDir(current.dir)
@@ -318,6 +322,14 @@ ScanSummary scanFolder(QSqlDatabase db, qint64 folderId, const QString& rootPath
         return fail(db.lastError().text());
     }
     upsert.finish();
+    if (!summary.cancelled) {
+        summary.directories = std::move(walked);
+        // A file that was moved shows up as a new row here and a missing one there: join them. Only
+        // a scan that added or lost files can have made such a pair.
+        if (summary.added > 0 || summary.missing > 0) {
+            summary.adopted = adoptMovedFiles(db);
+        }
+    }
     return finish();
 }
 
