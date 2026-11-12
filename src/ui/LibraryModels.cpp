@@ -89,6 +89,8 @@ QVariant LibraryTrackModel::data(const QModelIndex& index, int role) const {
         return static_cast<double>(row.track.durationMs) / 1000.0;
     case PathRole:
         return row.track.path;
+    case StatRole:
+        return row.track.stat;
     case SelectedRole:
         return row.selected;
     default:
@@ -98,9 +100,9 @@ QVariant LibraryTrackModel::data(const QModelIndex& index, int role) const {
 
 QHash<int, QByteArray> LibraryTrackModel::roleNames() const {
     return {
-        {TitleRole, "title"},     {ArtistRole, "artist"},     {AlbumRole, "album"},
-        {TrackNoRole, "trackNo"}, {YearRole, "year"},         {DurationRole, "duration"},
-        {PathRole, "path"},       {SelectedRole, "selected"},
+        {TitleRole, "title"},     {ArtistRole, "artist"}, {AlbumRole, "album"},
+        {TrackNoRole, "trackNo"}, {YearRole, "year"},     {DurationRole, "duration"},
+        {PathRole, "path"},       {StatRole, "stat"},     {SelectedRole, "selected"},
     };
 }
 

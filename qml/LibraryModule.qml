@@ -6,18 +6,25 @@ import Pulse.Ui
 //
 //   LIBRARY                                                       [⌃] [×]   ← ModuleHeader
 //   [Add folder] [Rescan] [Remove]                      Scanning… 1204 files
-//   ┌ SOURCES ──┐ ┌ ARTIST ───────────┐ ┌ ALBUM ────────────┐
-//   │ All music │ │ All artists       │ │ All albums        │              ← each pane narrows the next
-//   │  Music    │ │ ABBA              │ │ Arrival   (1976)  │
-//   │  Podcasts │ │ Queen             │ │ …                 │
-//   └───────────┘ └───────────────────┘ └───────────────────┘
-//   Title                          Artist           Album            Time
-//   Fernando                       ABBA             Greatest Hits    4:14   ← the tracks that match the three choices
+//   ┌ SOURCES ────────┐ ┌ ARTIST ───────────┐ ┌ ALBUM ────────────┐
+//   │ All music       │ │ All artists       │ │ All albums        │        ← each pane narrows the next
+//   │  Music          │ │ ABBA              │ │ Arrival   (1976)  │
+//   │  Recently added │ │ Queen             │ │ …                 │        ← smart views follow the folders
+//   │  Most played …  │ │                   │ │                   │
+//   └─────────────────┘ └───────────────────┘ └───────────────────┘
+//   (🔍 Search the library…                                         ×)     ← narrows all three lists and the table
+//   Title                          Artist           Album            Time   [Added | Plays | Last played]
+//   Fernando                       ABBA             Greatest Hits    4:14   ← the tracks that match the choices
 //   …
 //   [Play] [Add to playlist]                 12 of 1204 selected · 82:10
 //
 //   click  select          Ctrl+click  add / remove       Shift+click  range      Ctrl+A  all     Esc  none
 //   double-click, Enter    replace the playlist by the selected tracks and play them
+//   Ctrl+F  search         in the box: Enter plays what is listed, ↓ goes to the table, Esc clears
+//
+// The smart views (Recently added, Most played, Never played, History) are entries of the sources list: a view lists
+// tracks in its own order and adds a column that says why they are there (`Library.statKind`). The search looks inside
+// the chosen source or view.
 //
 // What is shown, the choices and the playing are `Library`'s (`LibraryController`); the module owns no state but
 // the cursor of the table. Adding a folder is the window's business (it owns the folder dialog): "Add folder"
@@ -41,12 +48,14 @@ Item {
     property bool free: false
 
     // A dialog is open: the window's bare-key shortcuts leave the keys to it.
-    readonly property bool popupOpen: confirmRemove.visible
+    // (Typing in the search box too: a letter typed there is not a command.)
+    readonly property bool popupOpen: confirmRemove.visible || searchField.activeFocus
 
     readonly property int margin: 12
     readonly property int rowHeight: 22
     readonly property int headerHeight: 32     // the buttons
-    readonly property int panesHeight: 108
+    readonly property int panesHeight: 140     // six rows of the sources: all music, one folder, the four views
+    readonly property int searchHeight: 28     // the search box and the space around it
     readonly property int tableHeaderHeight: 20
     readonly property int footerHeight: 30
     // Rows' worth of height the window has been given beyond the 7 rows of the stack (only a window of its own
@@ -75,12 +84,63 @@ Item {
     property alias statusLabel: statusLabel
     property alias countLabel: countLabel
     property alias moduleHeader: moduleHeader
+    property alias searchField: searchField
+    property alias clearSearchButton: clearSearchButton
 
     implicitHeight: moduleHeader.implicitHeight + (shaded ? 0 : panel.height + 8)
 
     function rowAt(y) {
         const row = Math.floor((y + list.contentY) / rowHeight)
         return row >= 0 && row < Library.tracks.count ? row : -1
+    }
+
+    // Puts the cursor in the search box (Ctrl+F).
+    function focusSearch() {
+        searchField.forceActiveFocus()
+        searchField.selectAll()
+    }
+
+    // The extra column of the smart views: what it is called, and how its value is written.
+    function statHeader(kind) {
+        switch (kind) {
+        case "added":
+            return qsTr("Added")
+        case "plays":
+            return qsTr("Plays")
+        case "played":
+            return qsTr("Last played")
+        }
+        return ""
+    }
+    function formatStat(kind, value) {
+        if (value <= 0)
+            return ""
+        switch (kind) {
+        case "added":
+            return Qt.formatDate(new Date(value), Locale.ShortFormat)
+        case "plays":
+            return String(value)
+        case "played":
+            return Qt.formatDateTime(new Date(value), Locale.ShortFormat)
+        }
+        return ""
+    }
+
+    // What the table says when there is nothing to list.
+    function emptyText() {
+        if (!Library.available)
+            return qsTr("The library is not available: %1").arg(Library.errorString)
+        if (!Library.hasFolders)
+            return qsTr("The library is empty. Add the folders that hold your music.")
+        if (Library.scanning)
+            return qsTr("Scanning your music…")
+        if (Library.searching)
+            return qsTr("No track matches “%1”.").arg(Library.searchText.trim())
+        if (Library.view === "most" || Library.view === "history")
+            return qsTr("Nothing has been played yet.")
+        if (Library.view === "never")
+            return qsTr("Every track has been played.")
+        return qsTr("No tracks here.")
     }
 
     function trackCount(n) {
@@ -205,7 +265,7 @@ Item {
             right: parent.right
             rightMargin: root.margin
         }
-        height: root.headerHeight + root.panesHeight + 6 + root.tableHeaderHeight + root.listHeight + root.footerHeight + 4
+        height: root.headerHeight + root.panesHeight + root.searchHeight + 6 + root.tableHeaderHeight + root.listHeight + root.footerHeight + 4
         radius: Theme.cornerRadius - 4
         color: Theme.insetTint
         border.width: 1
@@ -282,7 +342,7 @@ Item {
             height: root.panesHeight
 
             readonly property int gap: 4
-            readonly property int sourcesWidth: Math.round(width * 0.27)
+            readonly property int sourcesWidth: Math.round(width * 0.31)
             readonly property int artistWidth: Math.round((width - sourcesWidth - 2 * gap) / 2)
 
             LibraryPane {
@@ -293,6 +353,12 @@ Item {
                 model: Library.sources
                 currentRow: Library.sourceRow
                 allText: qsTr("All music")
+                viewTexts: ({
+                    "recent": qsTr("Recently added"),
+                    "most": qsTr("Most played"),
+                    "never": qsTr("Never played"),
+                    "history": qsTr("History")
+                })
                 indented: true
                 onRowChosen: row => Library.selectSource(row)
                 onDeleteRequested: root.askRemove()
@@ -323,17 +389,119 @@ Item {
             }
         }
 
+        // --- search ---------------------------------------------------------------------------------
+        TextField {
+            id: searchField
+            x: 8
+            y: root.headerHeight + root.panesHeight + 4
+            width: parent.width - 16
+            height: root.searchHeight - 6
+            // The words are applied a moment after the last key (the controller waits); the box owns no state.
+            text: Library.searchText
+            onTextEdited: Library.searchText = text
+            enabled: Library.available
+            color: Theme.text
+            selectionColor: Theme.accent
+            selectedTextColor: Theme.text
+            placeholderText: qsTr("Search the library")
+            placeholderTextColor: Theme.textMuted
+            font.family: Theme.fontFamily
+            font.pixelSize: 12
+            leftPadding: 28
+            rightPadding: 26
+            topPadding: 0
+            bottomPadding: 0
+            verticalAlignment: TextInput.AlignVCenter
+            selectByMouse: true
+            Accessible.name: qsTr("Search the library")
+            Accessible.description: qsTr("Type words of a title, an artist or an album; accents and capitals do not matter")
+            background: Rectangle {
+                radius: (root.searchHeight - 6) / 2
+                color: Theme.insetTint
+                border.width: searchField.activeFocus ? 2 : 1
+                border.color: searchField.activeFocus ? Theme.focusRing : Theme.border
+            }
+
+            Icon {
+                x: 9
+                anchors.verticalCenter: parent.verticalCenter
+                name: "search"
+                size: 12
+                color: Theme.textMuted
+            }
+            IconButton {
+                id: clearSearchButton
+                anchors {
+                    right: parent.right
+                    rightMargin: 3
+                    verticalCenter: parent.verticalCenter
+                }
+                width: 20
+                height: 20
+                iconName: "x"
+                iconSize: 11
+                cornerRadius: 10
+                visible: searchField.text !== ""
+                accessibleName: qsTr("Clear the search")
+                onClicked: {
+                    Library.searchText = ""
+                    searchField.forceActiveFocus()
+                }
+            }
+
+            Keys.onShortcutOverride: event => {
+                if (event.key === Qt.Key_Escape || event.key === Qt.Key_Down)
+                    event.accepted = true
+            }
+            Keys.onPressed: event => {
+                switch (event.key) {
+                case Qt.Key_Escape:
+                    // First Esc empties the box, the next leaves it for the table.
+                    if (searchField.text !== "") {
+                        Library.searchText = ""
+                    } else {
+                        list.forceActiveFocus()
+                    }
+                    event.accepted = true
+                    break
+                case Qt.Key_Down:
+                    list.forceActiveFocus()
+                    root.moveCursor(0, false)
+                    event.accepted = true
+                    break
+                case Qt.Key_Return:
+                case Qt.Key_Enter:
+                    // Plays what the search found: a selection made before it would be a surprise here.
+                    Library.tracks.clearSelection()
+                    Library.playSelected()
+                    event.accepted = true
+                    break
+                }
+            }
+        }
+
+        // Ctrl+F from anywhere in the window the module is in (a hidden or rolled-up module has no box to go to).
+        Shortcut {
+            sequence: "Ctrl+F"
+            context: Qt.WindowShortcut
+            enabled: root.visible && !root.shaded && Library.available
+            onActivated: root.focusSearch()
+        }
+
         // --- the tracks ---------------------------------------------------------------------------
-        // Column widths: the time and the two text columns are fixed shares, the title takes the rest.
+        // Column widths: the time, the view's extra column and the two text columns are fixed shares, the title takes
+        // the rest.
+        readonly property bool hasStat: Library.statKind !== ""
         readonly property int timeWidth: 46
-        readonly property int artistWidth: Math.round((width - 24) * 0.24)
-        readonly property int albumWidth: Math.round((width - 24) * 0.24)
-        readonly property int titleWidth: width - 24 - timeWidth - artistWidth - albumWidth
+        readonly property int statWidth: hasStat ? (Library.statKind === "plays" ? 56 : (Library.statKind === "played" ? 116 : 84)) : 0
+        readonly property int artistWidth: Math.round((width - 24 - statWidth) * 0.24)
+        readonly property int albumWidth: Math.round((width - 24 - statWidth) * 0.24)
+        readonly property int titleWidth: width - 24 - timeWidth - statWidth - artistWidth - albumWidth
 
         Item {
             id: tableHeader
             x: 12
-            y: root.headerHeight + root.panesHeight + 6
+            y: root.headerHeight + root.panesHeight + root.searchHeight + 6
             width: parent.width - 24
             height: root.tableHeaderHeight
 
@@ -361,6 +529,12 @@ Item {
                 x: panel.titleWidth + panel.artistWidth
                 width: panel.albumWidth
                 text: qsTr("Album").toUpperCase()
+            }
+            HeaderText {
+                x: panel.titleWidth + panel.artistWidth + panel.albumWidth
+                width: panel.statWidth
+                visible: panel.hasStat
+                text: root.statHeader(Library.statKind).toUpperCase()
             }
             HeaderText {
                 x: parent.width - panel.timeWidth
@@ -414,6 +588,7 @@ Item {
                 required property string artist
                 required property string album
                 required property real duration
+                required property real stat
                 required property bool selected
 
                 width: ListView.view.width
@@ -459,6 +634,14 @@ Item {
                     x: panel.titleWidth + panel.artistWidth + 4
                     width: panel.albumWidth - 6
                     text: row.album
+                    color: Theme.textMuted
+                    font.pixelSize: 11
+                }
+                Cell {
+                    visible: panel.hasStat
+                    x: panel.titleWidth + panel.artistWidth + panel.albumWidth + 4
+                    width: panel.statWidth - 6
+                    text: root.formatStat(Library.statKind, row.stat)
                     color: Theme.textMuted
                     font.pixelSize: 11
                 }
@@ -585,9 +768,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: !Library.available ? qsTr("The library is not available: %1").arg(Library.errorString)
-                    : (!Library.hasFolders ? qsTr("The library is empty. Add the folders that hold your music.")
-                    : (Library.scanning ? qsTr("Scanning your music…") : qsTr("No tracks here.")))
+                text: root.emptyText()
                 color: Theme.textMuted
                 font.family: Theme.fontFamily
                 font.pixelSize: 12

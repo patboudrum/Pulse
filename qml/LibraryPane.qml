@@ -22,6 +22,8 @@ Item {
     // What the "all" and "unknown" rows say (the model only says which rows they are).
     property string allText: ""
     property string unknownText: ""
+    // What the smart-view rows say, by the view's key ("recent", "most", "never", "history").
+    property var viewTexts: ({})
     // Items (not the "all" row) are shown indented, like the children of a tree.
     property bool indented: false
     // The accessible name of the list.
@@ -37,7 +39,9 @@ Item {
     // For the tests.
     property alias list: list
 
-    function rowText(kind, label) {
+    function rowText(kind, label, key) {
+        if (kind === "view")
+            return viewTexts[key] !== undefined ? viewTexts[key] : key
         return kind === "all" ? allText : (kind === "unknown" ? unknownText : label)
     }
 
@@ -114,6 +118,7 @@ Item {
             required property int index
             required property string kind
             required property string label
+            required property string key
             required property string detail
             required property int tracks
             required property int year
@@ -124,7 +129,7 @@ Item {
             height: root.rowHeight
 
             Accessible.role: Accessible.ListItem
-            Accessible.name: root.rowText(kind, label) + ", " + tracks
+            Accessible.name: root.rowText(kind, label, key) + ", " + tracks
             Accessible.selected: chosen
 
             Rectangle {
@@ -154,8 +159,8 @@ Item {
                     verticalCenter: parent.verticalCenter
                 }
                 elide: Text.ElideRight
-                text: root.rowText(row.kind, row.label) + (row.year > 0 ? "  (" + row.year + ")" : "")
-                color: row.kind === "item" ? Theme.text : (row.chosen ? Theme.text : Theme.textMuted)
+                text: root.rowText(row.kind, row.label, row.key) + (row.year > 0 ? "  (" + row.year + ")" : "")
+                color: row.kind === "item" || row.kind === "view" ? Theme.text : (row.chosen ? Theme.text : Theme.textMuted)
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 font.weight: row.chosen ? Font.DemiBold : Font.Normal

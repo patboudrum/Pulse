@@ -39,12 +39,16 @@ Window {
     property int appliedExtra: 0
     property bool ready: false
 
+    // The window without any module: the title bar, the menu bar and the player (266 px) and a margin under it.
+    // The modules add their own height (`modulesExtra`).
+    readonly property int baseHeight: 274
+
     width: 520
-    height: 600
+    height: baseHeight
     minimumWidth: 360
     // Set by `applyLimits` (never bound to `modulesExtra`: Qt would raise the window to the new
     // minimum before our handler runs, and the handler would then add the difference a second time).
-    minimumHeight: 560
+    minimumHeight: baseHeight
     visible: true
     title: "PULSE"
     // Fully transparent window: the GlassPanel paints the (rounded) background.
@@ -54,7 +58,7 @@ Window {
     // The size the window starts with when nothing was remembered for the mode: the player plus the
     // modules that are shown, or the strip. Set once (a bound `height` would be lost at the first resize).
     function defaultSize() {
-        return mini ? Qt.size(400, miniPlayer.stripHeight) : Qt.size(520, 600 + modulesExtra)
+        return mini ? Qt.size(400, miniPlayer.stripHeight) : Qt.size(520, baseHeight + modulesExtra)
     }
 
     // The smallest and largest window of the mode: the mini-player is a strip of fixed height.
@@ -66,7 +70,7 @@ Window {
         } else {
             maximumHeight = 16777215
             minimumWidth = 360
-            minimumHeight = 560 + modulesExtra
+            minimumHeight = baseHeight + modulesExtra
         }
     }
 
@@ -81,6 +85,7 @@ Window {
         WindowMemory.window = root
         WindowMemory.mode = Settings.layoutMode
         WindowMemory.restore(defaultSize())
+        fitHeight()
         ready = true
         changingMode = false
         if (detachedLayout)
@@ -104,6 +109,7 @@ Window {
         applyLimits()
         WindowMemory.mode = Settings.layoutMode
         WindowMemory.restore(defaultSize())
+        fitHeight()
         changingMode = false
         if (detachedLayout)
             WindowGroup.add("player", root)
@@ -171,23 +177,24 @@ Window {
             return
         if (delta > 0) {
             resizeBy(delta)
-            minimumHeight = 560 + modulesExtra
+            minimumHeight = baseHeight + modulesExtra
         } else {
-            minimumHeight = 560 + modulesExtra
+            minimumHeight = baseHeight + modulesExtra
             resizeBy(delta)
         }
+    }
+
+    // Whatever height was remembered above the content's own is blank (nothing in the stack stretches): the window
+    // is brought back to its content, which also shrinks the tall window an earlier version saved.
+    function fitHeight() {
+        if (!mini && !maximized)
+            height = minimumHeight
     }
 
     function resizeBy(delta) {
         if (maximized)
             return
-        height = Math.max(height + delta, 560 + modulesExtra)
-    }
-
-    function formatTime(seconds) {
-        const total = Math.max(0, Math.floor(seconds))
-        const s = total % 60
-        return Math.floor(total / 60) + ":" + (s < 10 ? "0" : "") + s
+        height = Math.max(height + delta, baseHeight + modulesExtra)
     }
 
     // The audio formats the file dialogs list first (a folder is scanned with `playlist::audioExtensions`).
@@ -347,7 +354,7 @@ Window {
             onReordered: newOrder => Settings.moduleOrder = newOrder
         }
 
-        // The area the modules stack in; the test bench below hangs from it.
+        // The area the modules stack in.
         Item {
             id: moduleArea
             height: root.equalizerExtra + root.playlistExtra + root.libraryExtra
@@ -431,115 +438,6 @@ Window {
             anchors {
                 left: parent.left
                 right: parent.right
-            }
-        }
-
-        // Temporary diagnostics and test bench (phases 1.2-2.5), below the modules. Each part
-        // disappears when the phase that replaces it lands (see the TODOs).
-        Column {
-            visible: !root.mini
-            anchors {
-                top: moduleArea.bottom
-                topMargin: 8
-                horizontalCenter: parent.horizontalCenter
-            }
-            spacing: 8
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: Theme.textMuted
-                font.family: Theme.fontFamily
-                font.pixelSize: 12
-                text: qsTr("Backend: %1 · Blur: %2").arg(chrome.backendName).arg(chrome.blurActive ? qsTr("active") : (chrome.blurSupported ? qsTr("off") : qsTr("unavailable")))
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: Theme.textMuted
-                font.family: Theme.fontFamily
-                font.pixelSize: 12
-                text: qsTr("Theme: %1").arg(Theme.skinName)
-            }
-            // Temporary playback test bench (phases 2.1 - 2.3): the transport and the sliders are in PlayerModule.
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: PlayerController.errorString !== "" ? Theme.accent : Theme.textMuted
-                font.family: Theme.fontFamily
-                font.pixelSize: 12
-                elide: Text.ElideMiddle
-                width: Math.min(implicitWidth, root.width - 32)
-                text: PlayerController.errorString !== "" ? PlayerController.errorString
-                    : (PlayerController.hasMedia
-                        ? qsTr("%1 / %2").arg(root.formatTime(PlayerController.position)).arg(root.formatTime(PlayerController.duration))
-                          + "  ·  " + PlayerController.source.split("/").pop()
-                        : qsTr("No file loaded"))
-            }
-            // Tags and file properties (phase 2.2); the real title / info displays come in phase 3.2.
-            Text {
-                visible: PlayerController.hasMedia
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: 12
-                elide: Text.ElideRight
-                width: Math.min(implicitWidth, root.width - 32)
-                text: [PlayerController.artist, PlayerController.title, PlayerController.album]
-                    .filter(part => part !== "").join("  ·  ")
-            }
-            Text {
-                visible: PlayerController.hasMedia
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: Theme.textMuted
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                text: [
-                    PlayerController.bitrate > 0 ? qsTr("%1 kbps").arg(PlayerController.bitrate) : "",
-                    PlayerController.sampleRate > 0 ? qsTr("%1 kHz").arg((PlayerController.sampleRate / 1000).toFixed(1)) : "",
-                    PlayerController.channels === 1 ? qsTr("Mono") : (PlayerController.channels === 2 ? qsTr("Stereo") : (PlayerController.channels > 2 ? qsTr("%1 channels").arg(PlayerController.channels) : ""))
-                ].filter(part => part !== "").join("  ·  ")
-            }
-            // The saved audio output is missing (the output itself is picked in Options ▸ Audio output).
-            Text {
-                visible: PlayerController.outputFallback
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: Theme.accent
-                font.family: Theme.fontFamily
-                font.pixelSize: 11
-                text: qsTr("The saved audio output was not found: using the system default.")
-            }
-            // Spectrum settings (phase 2.5): the options dialog (7.x) will own these. The analyzer itself
-            // is drawn in the player's display (phase 3.4).
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 12
-
-                Repeater {
-                    model: [
-                        { label: qsTr("Bars: %1").arg(Spectrum.bandCount),
-                          action: () => Spectrum.bandCount = (Spectrum.bandCount >= 64 ? 8 : Spectrum.bandCount * 2) },
-                        { label: qsTr("FFT: %1").arg(Spectrum.fftSize),
-                          action: () => Spectrum.fftSize = (Spectrum.fftSize >= 8192 ? 512 : Spectrum.fftSize * 2) },
-                        { label: qsTr("Smoothing: %1").arg(Spectrum.smoothing.toFixed(2)),
-                          action: () => Spectrum.smoothing = (Spectrum.smoothing >= 0.9 ? 0 : Spectrum.smoothing + 0.1) }
-                    ]
-
-                    Text {
-                        id: spectrumSetting
-                        required property var modelData
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 12
-                        font.underline: true
-                        text: modelData.label
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.Button
-                        Accessible.name: text
-                        Keys.onReturnPressed: modelData.action()
-                        Keys.onSpacePressed: modelData.action()
-                        TapHandler {
-                            onTapped: spectrumSetting.modelData.action()
-                        }
-                    }
-                }
             }
         }
     }

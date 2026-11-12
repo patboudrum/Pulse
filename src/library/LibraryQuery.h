@@ -6,10 +6,34 @@
 
 namespace pulse::library {
 
+/// A "smart view": a ready-made selection of the library that follows what the user listens to.
+/// Each picks from the tracks of `LibraryFilter::folderId` (every folder when 0).
+enum class LibraryView {
+    None,          ///< no view: every track
+    RecentlyAdded, ///< the `kViewLimit` tracks added last, newest first
+    MostPlayed,    ///< the `kViewLimit` most played tracks (played at least once), most first
+    NeverPlayed,   ///< the tracks that were never played, in the order of a record collection
+    History,       ///< the `kViewLimit` tracks played last, the latest first
+};
+
+/// How many tracks the ranking views (`RecentlyAdded`, `MostPlayed`, `History`) keep.
+inline constexpr int kViewLimit = 200;
+
+/// What the extra column of the track table says, which depends on the view: when the track was
+/// added, how many times it was played, when it was last played.
+enum class ViewStat { None, Added, Plays, LastPlayed };
+
+[[nodiscard]] ViewStat viewStat(LibraryView view);
+
 /// What the library module shows: every query below applies the same filter. Tracks flagged
 /// `missing` (their file is gone) are never listed.
 struct LibraryFilter {
-    qint64 folderId = 0;   ///< only the tracks of this watched folder; 0 = every folder
+    qint64 folderId = 0; ///< only the tracks of this watched folder; 0 = every folder
+    LibraryView view = LibraryView::None;
+    /// What the user typed in the search box ("" = no search). Only the tracks that match every
+    /// word (as the start of a word, ignoring case and accents) in their title, artist, album,
+    /// album artist or genre are listed — and counted by the artist and album lists.
+    QString search;
     bool anyArtist = true; ///< false: only the artist named by `artist` ("" = unknown artist)
     QString artist;
     bool anyAlbum = true; ///< false: only the album named by `album` ("" = unknown album)
@@ -52,10 +76,34 @@ struct TrackRow {
     int year = 0;
     qint64 durationMs = 0;
     int bitrateKbps = 0;
+    /// What `viewStat(view)` says: ms since the epoch (added / last played) or a play count; 0 when
+    /// the view has none.
+    qint64 stat = 0;
 };
+
+/// How many tracks each smart view holds (what the sources list shows next to its name).
+struct ViewCounts {
+    int recentlyAdded = 0;
+    int mostPlayed = 0;
+    int neverPlayed = 0;
+    int history = 0;
+};
+
+/// The FTS5 `MATCH` expression for what the user typed: every word becomes a quoted prefix term
+/// (`"que"*`), all of them required. Punctuation separates words ("AC/DC" is `"ac"* "dc"*`) and
+/// nothing the user types can be taken for FTS syntax. Empty when there is no word to look for.
+[[nodiscard]] QString searchExpression(const QString& text);
+
+/// True when @p text holds at least one word to search for.
+[[nodiscard]] inline bool hasSearchTerms(const QString& text) {
+    return !searchExpression(text).isEmpty();
+}
 
 /// The watched folders with their track counts, in the order they were added.
 [[nodiscard]] QList<FolderRow> queryFolders(QSqlDatabase db);
+
+/// How many tracks each smart view holds (missing tracks excluded).
+[[nodiscard]] ViewCounts queryViewCounts(QSqlDatabase db);
 
 /// The artists of the tracks that match @p filter's folder (its artist and album are ignored: the
 /// pane lists every artist so that another can be picked), sorted for the user's language
@@ -67,8 +115,9 @@ struct TrackRow {
 [[nodiscard]] QList<AlbumRow> queryAlbums(QSqlDatabase db, const LibraryFilter& filter);
 
 /// The tracks that match @p filter, in the order of a record collection: artist, album, disc,
-/// track number, then title. Names are compared with `QCollator` (accents, case: "Émile" sorts
-/// with the E's), not with SQLite's ASCII-only folding.
+/// track number, then title — or, for a ranking view, in the view's own order (newest first, most
+/// played first, last played first). Names are compared with `QCollator` (accents, case: "Émile"
+/// sorts with the E's), not with SQLite's ASCII-only folding.
 [[nodiscard]] QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter);
 
 } // namespace pulse::library

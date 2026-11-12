@@ -98,6 +98,9 @@ public:
         /// Length in seconds, 0 when the tags give none.
         DurationRole,
         PathRole,
+        /// What the view's extra column shows (`Library.statKind` says what it is): when the track
+        /// was added or last played (ms since the epoch), or how many times it was played.
+        StatRole,
         SelectedRole,
     };
     Q_ENUM(Role)

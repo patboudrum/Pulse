@@ -4,6 +4,7 @@
 #include "library/LibraryScanner.h"
 #include "ui/PlayerController.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QJSEngine>
 #include <QSet>
@@ -13,6 +14,7 @@
 using namespace Qt::StringLiterals;
 using pulse::library::AddFolderStatus;
 using pulse::library::LibraryFilter;
+using pulse::library::LibraryView;
 
 namespace pulse::ui {
 
@@ -23,6 +25,42 @@ LibraryController* g_instance = nullptr;
 /// How long reloads asked for during a scan are held back: a scan reports every batch, and the
 /// lists should not be rebuilt twenty times a second.
 constexpr int kReloadDelayMs = 500;
+
+/// How often the time spent playing is added up (a play is counted within this of its threshold).
+constexpr int kListenTickMs = 250;
+
+/// The sources-list key of each smart view (the model's `key` for the entry; also `Library.view`).
+QString viewKeyOf(LibraryView view) {
+    switch (view) {
+    case LibraryView::RecentlyAdded:
+        return u"recent"_s;
+    case LibraryView::MostPlayed:
+        return u"most"_s;
+    case LibraryView::NeverPlayed:
+        return u"never"_s;
+    case LibraryView::History:
+        return u"history"_s;
+    case LibraryView::None:
+        break;
+    }
+    return {};
+}
+
+LibraryView viewOfKey(const QString& key) {
+    for (const LibraryView view : {LibraryView::RecentlyAdded, LibraryView::MostPlayed,
+                                   LibraryView::NeverPlayed, LibraryView::History}) {
+        if (viewKeyOf(view) == key) {
+            return view;
+        }
+    }
+    return LibraryView::None;
+}
+
+/// Whether what a view lists changes when a track is played.
+bool followsPlays(LibraryView view) {
+    return view == LibraryView::MostPlayed || view == LibraryView::NeverPlayed ||
+           view == LibraryView::History;
+}
 
 QString folderLabel(const QString& path) {
     const QString name = QDir(path).dirName();
@@ -38,6 +76,11 @@ LibraryController::LibraryController(PlayerController& player, const QString& da
     m_reloadTimer.setSingleShot(true);
     m_reloadTimer.setInterval(kReloadDelayMs);
     connect(&m_reloadTimer, &QTimer::timeout, this, &LibraryController::reloadAll);
+    m_searchTimer.setSingleShot(true);
+    m_searchTimer.setInterval(searchDelayMs);
+    connect(&m_searchTimer, &QTimer::timeout, this, &LibraryController::applySearch);
+    m_listenTimer.setInterval(kListenTickMs);
+    connect(&m_listenTimer, &QTimer::timeout, this, &LibraryController::flushListening);
 
     if (databasePath.isEmpty()) {
         m_error = tr("No data folder is available for the library.");
@@ -48,6 +91,12 @@ LibraryController::LibraryController(PlayerController& player, const QString& da
         return;
     }
     m_available = true;
+
+    // Counting plays: what the player loads and whether it is playing.
+    connect(&m_player, &PlayerController::mediaChanged, this,
+            &LibraryController::onPlayerMediaChanged);
+    connect(&m_player, &PlayerController::stateChanged, this,
+            &LibraryController::onPlayerStateChanged);
 
     m_scanner = std::make_unique<pulse::library::LibraryScanner>(databasePath);
     auto* scanner = m_scanner.get();
@@ -137,6 +186,28 @@ QString LibraryController::folderName() const {
     return m_folderId == 0 ? QString() : m_sources.entry(m_sourceRow).label;
 }
 
+bool LibraryController::searching() const {
+    return pulse::library::hasSearchTerms(m_search);
+}
+
+QString LibraryController::viewKey() const {
+    return viewKeyOf(m_view);
+}
+
+QString LibraryController::statKind() const {
+    switch (pulse::library::viewStat(m_view)) {
+    case pulse::library::ViewStat::Added:
+        return u"added"_s;
+    case pulse::library::ViewStat::Plays:
+        return u"plays"_s;
+    case pulse::library::ViewStat::LastPlayed:
+        return u"played"_s;
+    case pulse::library::ViewStat::None:
+        break;
+    }
+    return {};
+}
+
 void LibraryController::start() {
     if (!m_available) {
         return;
@@ -170,6 +241,8 @@ void LibraryController::setScanning(bool scanning) {
 LibraryFilter LibraryController::filter() const {
     LibraryFilter f;
     f.folderId = m_folderId;
+    f.view = m_view;
+    f.search = m_search;
     f.anyArtist = m_anyArtist;
     f.artist = m_artist;
     f.anyAlbum = m_anyAlbum;
@@ -208,6 +281,22 @@ void LibraryController::reloadFolders() {
     }
     entries.front().count = total;
 
+    // The smart views follow the folders.
+    const pulse::library::ViewCounts counts = pulse::library::queryViewCounts(m_db.database());
+    const std::pair<LibraryView, int> views[] = {
+        {LibraryView::RecentlyAdded, counts.recentlyAdded},
+        {LibraryView::MostPlayed, counts.mostPlayed},
+        {LibraryView::NeverPlayed, counts.neverPlayed},
+        {LibraryView::History, counts.history},
+    };
+    for (const auto& [view, count] : views) {
+        LibraryEntry entry;
+        entry.kind = u"view"_s;
+        entry.key = viewKeyOf(view);
+        entry.count = count;
+        entries.push_back(entry);
+    }
+
     const bool known =
         m_folderId == 0 || std::any_of(folders.begin(), folders.end(),
                                        [this](const auto& f) { return f.id == m_folderId; });
@@ -216,7 +305,10 @@ void LibraryController::reloadFolders() {
     }
     m_sources.setEntries(std::move(entries));
     m_sourceRow = std::max(0, m_sources.find([this](const LibraryEntry& e) {
-        return m_folderId == 0 ? e.kind == u"all" : e.id == m_folderId;
+        if (m_view != LibraryView::None) {
+            return e.kind == u"view" && e.key == viewKeyOf(m_view);
+        }
+        return m_folderId == 0 ? e.kind == u"all" : (e.kind == u"item" && e.id == m_folderId);
     }));
     if (hadFolders != (m_folderCount > 0)) {
         emit foldersChanged();
@@ -324,7 +416,9 @@ void LibraryController::selectSource(int row) {
         return;
     }
     const LibraryEntry& entry = m_sources.entry(row);
-    m_folderId = entry.kind == u"all" ? 0 : entry.id;
+    // A view lists tracks of the whole library, a folder only its own.
+    m_view = entry.kind == u"view" ? viewOfKey(entry.key) : LibraryView::None;
+    m_folderId = entry.kind == u"item" ? entry.id : 0;
     m_sourceRow = row;
     m_anyArtist = true;
     m_artist.clear();
@@ -366,6 +460,38 @@ void LibraryController::selectAlbum(int row) {
     emit selectionChanged();
 }
 
+// --- search ------------------------------------------------------------------------------------
+
+void LibraryController::setSearchText(const QString& text) {
+    if (text == m_searchText) {
+        return;
+    }
+    m_searchText = text;
+    emit searchTextChanged();
+    if (!m_available) {
+        return;
+    }
+    // Typing is applied once it pauses; clearing the box needs no waiting.
+    if (text.isEmpty()) {
+        m_searchTimer.stop();
+        applySearch();
+    } else {
+        m_searchTimer.start();
+    }
+}
+
+void LibraryController::applySearch() {
+    if (!m_available || m_searchText == m_search) {
+        return;
+    }
+    m_search = m_searchText;
+    reloadArtists();
+    reloadAlbums();
+    reloadTracks();
+    emit selectionChanged();
+    emit searchChanged();
+}
+
 // --- folders -----------------------------------------------------------------------------------
 
 void LibraryController::addFolder(const QUrl& folder) {
@@ -395,6 +521,51 @@ void LibraryController::cancelScan() {
     if (m_available) {
         m_scanner->cancel();
     }
+}
+
+// --- counting plays ----------------------------------------------------------------------------
+
+void LibraryController::onPlayerMediaChanged() {
+    flushListening(); // the time so far belongs to the track that is leaving
+    const QString source = m_player.source();
+    m_tracker.trackLoaded(source.isEmpty() ? QString() : pulse::library::libraryPathOf(source),
+                          static_cast<qint64>(m_player.duration() * 1000.0));
+}
+
+void LibraryController::onPlayerStateChanged() {
+    flushListening();
+    const bool playing = m_player.state() == PlayerController::Playing;
+    m_tracker.setPlaying(playing);
+    if (playing) {
+        m_listenClock.restart();
+        m_listenTimer.start();
+    } else {
+        m_listenTimer.stop();
+    }
+}
+
+void LibraryController::flushListening() {
+    if (!m_listenTimer.isActive()) {
+        return;
+    }
+    const qint64 elapsed = m_listenClock.restart();
+    if (const auto path = m_tracker.advance(elapsed)) {
+        recordPlay(*path);
+    }
+}
+
+bool LibraryController::recordPlay(const QString& path) {
+    if (!m_available ||
+        !pulse::library::recordPlay(m_db.database(), path, QDateTime::currentMSecsSinceEpoch())) {
+        return false;
+    }
+    emit playRecorded(path);
+    if (followsPlays(m_view)) {
+        scheduleReload(); // the track may enter or leave the list, or move in it
+    } else {
+        reloadFolders(); // only the counts next to the smart views changed
+    }
+    return true;
 }
 
 // --- playing -----------------------------------------------------------------------------------

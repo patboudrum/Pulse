@@ -45,10 +45,14 @@ Item {
         return PlayerController.artist !== "" ? PlayerController.artist + " – " + PlayerController.title
                                               : PlayerController.title
     }
+    readonly property bool infoIsWarning: PlayerController.errorString !== "" || (!PlayerController.hasMedia && PlayerController.outputFallback)
     // "320 kbps · 44.1 kHz · Stereo": whatever the file's properties tell, in that order.
     readonly property string infoText: {
+        // A playback error, or the saved output being missing, has no other place on screen.
+        if (PlayerController.errorString !== "")
+            return PlayerController.errorString
         if (!PlayerController.hasMedia)
-            return ""
+            return PlayerController.outputFallback ? qsTr("The saved audio output was not found: using the system default.") : ""
         const parts = []
         if (PlayerController.bitrate > 0)
             parts.push(qsTr("%1 kbps").arg(PlayerController.bitrate))
@@ -184,7 +188,7 @@ Item {
             Text {
                 width: parent.width
                 text: root.infoText
-                color: Theme.textMuted
+                color: root.infoIsWarning ? Theme.accent : Theme.textMuted
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 elide: Text.ElideRight

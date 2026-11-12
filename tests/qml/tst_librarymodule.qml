@@ -54,7 +54,7 @@ TestCase {
     }
 
     function test_thePanesListTheirRowsAndWordTheSpecialOnes() {
-        compare(module.sourcesPane.list.count, 3)
+        compare(module.sourcesPane.list.count, 7) // all, two folders, four smart views
         compare(module.artistPane.list.count, 4)
         compare(module.albumPane.list.count, 2)
         compare(module.artistPane.rowText("all", ""), "All artists")
@@ -62,6 +62,10 @@ TestCase {
         compare(module.artistPane.rowText("item", "ABBA"), "ABBA")
         compare(module.albumPane.rowText("all", ""), "All albums")
         compare(module.sourcesPane.rowText("all", ""), "All music")
+        compare(module.sourcesPane.rowText("view", "", "recent"), "Recently added")
+        compare(module.sourcesPane.rowText("view", "", "most"), "Most played")
+        compare(module.sourcesPane.rowText("view", "", "never"), "Never played")
+        compare(module.sourcesPane.rowText("view", "", "history"), "History")
     }
 
     function test_clickingAPaneRowAsksForThatChoice() {
@@ -272,5 +276,140 @@ TestCase {
         module.extraHeight = 44
         compare(module.implicitHeight, before + 44)
         compare(module.list.height, 7 * rowH + 44 - 1)
+    }
+    // --- 8.4: search, smart views --------------------------------------------------------------------
+
+    function test_typingInTheSearchBoxSetsTheLibrarySearch() {
+        compare(module.searchField.text, "")
+        verify(!module.clearSearchButton.visible)
+        module.searchField.forceActiveFocus()
+        keyClick("q")
+        keyClick("u")
+        compare(Library.searchText, "qu")
+        compare(module.searchField.text, "qu")
+        verify(module.clearSearchButton.visible)
+    }
+
+    function test_theBoxFollowsTheLibrarySearch() {
+        Library.searchText = "bohemian"
+        compare(module.searchField.text, "bohemian")
+        Library.searchText = ""
+        compare(module.searchField.text, "")
+    }
+
+    function test_theClearButtonEmptiesTheBox() {
+        Library.searchText = "queen"
+        verify(module.clearSearchButton.visible)
+        mouseClick(module.clearSearchButton)
+        compare(Library.searchText, "")
+        verify(module.searchField.activeFocus)
+    }
+
+    function test_escapeEmptiesTheBoxThenLeavesIt() {
+        Library.searchText = "queen"
+        module.searchField.forceActiveFocus()
+        keyClick(Qt.Key_Escape)
+        compare(Library.searchText, "")
+        verify(module.searchField.activeFocus)
+        keyClick(Qt.Key_Escape)
+        verify(module.list.activeFocus)
+    }
+
+    function test_downGoesToTheTableAndEnterPlaysWhatWasFound() {
+        module.searchField.forceActiveFocus()
+        keyClick(Qt.Key_Down)
+        verify(module.list.activeFocus)
+        compare(module.list.currentIndex, 0)
+        Library.calls = []
+        module.searchField.forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        // A selection made before the search must not be what plays.
+        compare(Library.calls, ["clearSelection", "play"])
+    }
+
+    function test_theBoxIsTypingNotCommands() {
+        verify(!module.popupOpen)
+        module.searchField.forceActiveFocus()
+        verify(module.popupOpen) // the window's bare-key shortcuts leave the keys to the box
+        module.list.forceActiveFocus()
+        verify(!module.popupOpen)
+    }
+
+    function test_controlFGoesToTheBox() {
+        module.list.forceActiveFocus()
+        keyClick(Qt.Key_F, Qt.ControlModifier)
+        verify(module.searchField.activeFocus)
+        module.list.forceActiveFocus()
+        module.shaded = true // a rolled-up module has no box to go to
+        keyClick(Qt.Key_F, Qt.ControlModifier)
+        verify(!module.searchField.activeFocus)
+    }
+
+    function test_whatTheEmptyTableSaysDependsOnWhy() {
+        Library.fill(0)
+        compare(module.emptyText(), "No tracks here.")
+        Library.scanning = true
+        compare(module.emptyText(), "Scanning your music…")
+        Library.scanning = false
+        Library.searchText = "  zzz "
+        Library.searching = true
+        compare(module.emptyText(), "No track matches “zzz”.")
+        Library.searching = false
+        Library.searchText = ""
+        Library.view = "never"
+        compare(module.emptyText(), "Every track has been played.")
+        Library.view = "most"
+        compare(module.emptyText(), "Nothing has been played yet.")
+        Library.view = "history"
+        compare(module.emptyText(), "Nothing has been played yet.")
+        Library.view = ""
+        Library.hasFolders = false
+        compare(module.emptyText(), "The library is empty. Add the folders that hold your music.")
+        Library.available = false
+        Library.errorString = "no driver"
+        compare(module.emptyText(), "The library is not available: no driver")
+    }
+
+    function test_aViewAddsAnExtraColumn() {
+        const withoutStat = module.list.width
+        compare(module.statHeader(""), "")
+        compare(module.statHeader("added"), "Added")
+        compare(module.statHeader("plays"), "Plays")
+        compare(module.statHeader("played"), "Last played")
+        compare(module.formatStat("plays", 7), "7")
+        compare(module.formatStat("plays", 0), "")
+        compare(module.formatStat("added", 0), "")
+        compare(module.formatStat("", 5), "")
+        const day = new Date(2026, 10, 11, 14, 30).getTime()
+        compare(module.formatStat("added", day), Qt.formatDate(new Date(day), Locale.ShortFormat))
+        compare(module.formatStat("played", day), Qt.formatDateTime(new Date(day), Locale.ShortFormat))
+
+        // Choosing a view makes room for the column by narrowing the others.
+        const panel = module.list.parent
+        const title = panel.titleWidth
+        compare(panel.statWidth, 0)
+        Library.selectSource(3) // "recent"
+        compare(Library.statKind, "added")
+        verify(panel.statWidth > 0)
+        verify(panel.titleWidth < title)
+        compare(panel.titleWidth + panel.artistWidth + panel.albumWidth + panel.statWidth + panel.timeWidth, panel.width - 24)
+        Library.selectSource(4) // "most": a narrow number column
+        verify(panel.statWidth < 60)
+        Library.selectSource(5) // "never": no extra column
+        compare(panel.statWidth, 0)
+        compare(panel.titleWidth, title)
+    }
+
+    function test_choosingAViewDoesNotEnableRemove() {
+        Library.selectSource(1) // a folder
+        verify(module.removeButton.enabled)
+        Library.selectSource(3) // a view
+        verify(!module.removeButton.enabled)
+    }
+
+    function test_clickingAViewAsksForIt() {
+        module.sourcesPane.list.forceLayout()
+        mouseClick(module.sourcesPane.list, 40, module.sourcesPane.rowHeight * 4 + 5)
+        compare(Library.calls, ["source:4"])
     }
 }

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "library/LibraryDatabase.h"
+#include "library/LibraryPlays.h"
 #include "library/LibraryQuery.h"
 #include "ui/LibraryModels.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -30,7 +32,21 @@ class PlayerController;
 /// by the UI thread only to *read*: the folders, the artists, the albums and the tracks the module
 /// lists, as models. What is listed follows three choices, each narrowing the next:
 ///
-///     source (all music, or one watched folder)  →  artist  →  album
+///     source (all music, a watched folder, or a smart view)  →  artist  →  album
+///
+/// The smart views — *Recently added*, *Most played*, *Never played*, *History* — are entries of
+/// the sources list like the folders; choosing one lists its tracks (and its artists and albums) in
+/// the view's own order, with an extra column (`statKind`: when added, how many plays, when last
+/// played).
+///
+/// What the user types in the search box (`searchText`) narrows all three lists at once, to the
+/// tracks whose title, artist, album, album artist or genre contain every typed word as the start
+/// of a word, ignoring case and accents. It is applied a moment after the last keystroke
+/// (`searchDelayMs`), within the chosen source or view; clearing it brings everything back.
+///
+/// The library also counts what is played: when the player has played a track of the library for
+/// half its length (at most four minutes; 30 seconds when the length is unknown) the track's
+/// `play_count`, `last_played_at` and a row of `play_history` are written (`PlayTracker`).
 ///
 /// Choosing a row of the sources, Artist or Album list (`selectSource` / `selectArtist` /
 /// `selectAlbum`, by row, 0 = "all") refreshes what is below it. The lists are reloaded when the
@@ -58,6 +74,16 @@ class LibraryController : public QObject {
     Q_PROPERTY(int scanSeen READ scanSeen NOTIFY scanProgressChanged)
     /// At least one folder is watched.
     Q_PROPERTY(bool hasFolders READ hasFolders NOTIFY foldersChanged)
+
+    /// What the user typed in the search box. Setting it applies it after `searchDelayMs`.
+    Q_PROPERTY(QString searchText READ searchText WRITE setSearchText NOTIFY searchTextChanged)
+    /// A search is applied (the typed text holds at least one word): the lists are narrowed.
+    Q_PROPERTY(bool searching READ searching NOTIFY searchChanged)
+    /// The smart view chosen: "" (none), "recent", "most", "never" or "history".
+    Q_PROPERTY(QString view READ viewKey NOTIFY selectionChanged)
+    /// What the track table's `stat` role holds in this view: "" (nothing: no extra column),
+    /// "added", "plays" or "played".
+    Q_PROPERTY(QString statKind READ statKind NOTIFY selectionChanged)
 
     Q_PROPERTY(pulse::ui::LibraryEntryModel* sources READ sources CONSTANT)
     Q_PROPERTY(pulse::ui::LibraryEntryModel* artists READ artists CONSTANT)
@@ -100,6 +126,14 @@ public:
     [[nodiscard]] int albumRow() const { return m_albumRow; }
     [[nodiscard]] qint64 folderId() const { return m_folderId; }
     [[nodiscard]] QString folderName() const;
+    [[nodiscard]] QString searchText() const { return m_searchText; }
+    [[nodiscard]] bool searching() const;
+    [[nodiscard]] QString viewKey() const;
+    [[nodiscard]] QString statKind() const;
+    void setSearchText(const QString& text);
+
+    /// How long after the last keystroke the search is run (ms).
+    static constexpr int searchDelayMs = 150;
 
     /// The scanner (for tests that wait for it); null when the database is unavailable.
     [[nodiscard]] pulse::library::LibraryScanner* scanner() { return m_scanner.get(); }
@@ -128,8 +162,17 @@ public:
     /// Returns how many were added.
     Q_INVOKABLE int addSelected();
 
+    /// Counts one play of the track stored under @p path now (what `PlayTracker` triggers; public
+    /// for tests). False when the library does not hold it.
+    bool recordPlay(const QString& path);
+
 signals:
     void availableChanged();
+    void searchTextChanged();
+    /// The search that is applied changed (the typed text is `searchText`, applied a moment later).
+    void searchChanged();
+    /// A play was counted for the track at @p path.
+    void playRecorded(const QString& path);
     void scanningChanged();
     void scanProgressChanged();
     void foldersChanged();
@@ -147,6 +190,12 @@ private:
     void reloadTracks();
     void reloadAll();
     void scheduleReload();
+    void applySearch();
+    /// Adds the listening time since the last call to the tracker, and counts the play if that
+    /// made the track reach its threshold.
+    void flushListening();
+    void onPlayerMediaChanged();
+    void onPlayerStateChanged();
     /// The filter of the current choices (artist and album included only if chosen).
     [[nodiscard]] pulse::library::LibraryFilter filter() const;
     /// `filter()` for the track table: an album picked while "all artists" is chosen belongs to
@@ -164,6 +213,14 @@ private:
     bool m_scanning = false;
     int m_scanSeen = 0;
     int m_folderCount = 0;
+    pulse::library::LibraryView m_view = pulse::library::LibraryView::None;
+    QString m_searchText; ///< what the box says
+    QString m_search;     ///< what the lists are narrowed by (the box's text, a moment later)
+    QTimer m_searchTimer;
+
+    pulse::library::PlayTracker m_tracker;
+    QTimer m_listenTimer; ///< runs while a track plays: feeds the tracker the time that went by
+    QElapsedTimer m_listenClock;
 
     LibraryEntryModel m_sources;
     LibraryEntryModel m_artists;

@@ -277,7 +277,7 @@ void TestLibraryDatabase::aFailedMigrationIsRolledBackCompletely() {
         LibraryDatabase library;
         QVERIFY(!library.open(path, broken));
         QCOMPARE(library.error(), DatabaseError::MigrationFailed);
-        QVERIFY2(library.errorString().contains(u"migration 2"_s),
+        QVERIFY2(library.errorString().contains(u"migration %1"_s.arg(broken.size())),
                  qPrintable(library.errorString()));
         QVERIFY2(library.errorString().contains(u"THIS IS NOT SQL"_s),
                  qPrintable(library.errorString()));

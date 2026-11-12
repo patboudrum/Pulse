@@ -1,7 +1,8 @@
 # pulse_library: the media-library database (SQLite through Qt Sql): schema, migrations and the connection
 # wrapper. Qt Core + Sql only (no GUI, no QML), independent of the audio engine and of the UI, so it is
 # unit-tested on its own. Phase 8.2 adds the folder scan and its background thread; 8.3 the queries the library
-# module shows (artists, albums, tracks); the search (8.4) and the watcher (8.5) build on it.
+# module shows (artists, albums, tracks); 8.4 the full-text search, the smart views and the play counter; the
+# watcher (8.5) builds on it.
 # Needs Qt's SQLite driver at run time (plugin "qsqlite": shipped in Fedora's `qt6-qtbase`; Windows:
 # `windeployqt`; RPM/Flatpak/installer dependency to note in phase 11.3).
 add_library(pulse_library STATIC
@@ -11,6 +12,8 @@ add_library(pulse_library STATIC
     LibraryDatabase.h
     LibraryFolders.cpp
     LibraryFolders.h
+    LibraryPlays.cpp
+    LibraryPlays.h
     LibraryQuery.cpp
     LibraryQuery.h
     LibraryScanner.cpp

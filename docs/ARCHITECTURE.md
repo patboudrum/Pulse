@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 8.3** (library module).
+> Living document, updated at the end of each phase. Current state: **phase 8.4** (library search, smart views, play counter).
 
 ## 1. Stack
 
@@ -10,7 +10,7 @@
 | Build | CMake ≥ 3.24, CMakePresets, Ninja (CI) |
 | Audio (step 2) | miniaudio via vcpkg (WASAPI / PipeWire-Pulse) — since 2.1; FFmpeg decoding (dynamic link) + TagLib tags — since 2.2; custom biquad EQ — since 4.1; KissFFT (via vcpkg) for the spectrum — since 2.5 |
 | Tags (planned, step 8) | TagLib |
-| Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 search planned for 8.4 |
+| Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2) |
 | OS integration (planned, step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (MPRIS2), WinRT (SMTC), SNI tray |
 | Skins (planned, step 7) | Hybrid design tokens + assets (SVG/PNG/fonts), then optional JSON layout. **Skins never contain executable code.** |
 | Tests | QtTest, run through CTest |
@@ -34,7 +34,7 @@ src/metadata/    tag + audio-property reader (TagLib), Qt-free              [exi
 src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exists: PlayQueue]
 src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
                  (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
-src/library/     SQLite database: schema, migrations, connection, folder scanner, queries (Qt Core + Sql; tags via pulse_metadata); later search, covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery; step 8, 9]
+src/library/     SQLite database: schema, migrations, connection, folder scanner, queries, full-text search, play counter (Qt Core + Sql; tags via pulse_metadata); later covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery, LibraryPlays; step 8, 9]
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
@@ -130,7 +130,7 @@ PulseSlider: Keys.onShortcutOverride keeps ← → ↑ ↓ PgUp PgDn Home End wh
 ```
 
 - Everything is Qt Quick Controls **Basic**, themed by `Theme` tokens; the menus are in-window popups. Language and audio output moved here
-  from the test bench (which now keeps only the diagnostics, the queue/position text, the error line and the spectrum tuning links).
+  from the test bench (the bottom diagnostics block was removed in 8.4: the error line moved to the player display, the spectrum tuning to Options ▸ Spectrum).
 - `PlayerController.muted` (not persisted) silences the engine without moving the volume knob.
 
 ### Spectrum display (phase 3.4, ADR-0019)
@@ -233,6 +233,23 @@ Settings.libraryVisible / libraryShaded / moduleOrder ("library" third) ─▶ M
 - `LibraryEntryModel` (read-only rows with a `kind` of "all" / "unknown" / "item": the module words the first two) serves the three small lists; `LibraryTrackModel` serves the table, with the playlist's click / Ctrl / Shift selection,
   kept across reloads by track id. `LibraryController` keeps the choices as *names* and ids (not rows), so a reload that moves rows keeps the choice, and a choice that no longer exists falls back to "all".
 - `LibraryModule.qml` owns no state but the table cursor; `LibraryPane.qml` is one of the small lists. The folder dialog belongs to `Main.qml` (the module only asks), like the playlist's file dialogs.
+
+### Library search, smart views, play counter (phase 8.4, ADR-0038)
+
+```
+LibrarySchema v2:  tracks_fts = FTS5, contentless, unicode61 remove_diacritics 2, prefix 2/3   (title artist album album_artist genre name)
+                   triggers on tracks: AFTER INSERT / AFTER DELETE (also by ON DELETE CASCADE) / AFTER UPDATE OF tags+path  keep it in step; the scanner knows nothing of it
+LibraryModule  search box ─▶ Library.searchText ─(150 ms after the last key)─▶ applySearch() ─▶ filter.search = "que bohe"
+               LibraryFilter { folderId, view, search, artist, album } ─▶ buildWhere(): missing = 0 · folder · view (top-N subquery) · artist · album · id IN (… tracks_fts MATCH '"que"* "bohe"*')
+               sources list = All music · folders · Recently added · Most played · Never played · History   (entries of kind "view", key recent|most|never|history)
+               table gets a `stat` role: added date / play count / last-played date  (Library.statKind says which; the module adds the column)
+PlayerController.mediaChanged / stateChanged ─▶ LibraryController ─▶ PlayTracker (listening time, threshold) ─▶ recordPlay(): UPDATE tracks + INSERT play_history in one transaction
+                                                                  ─▶ playRecorded(path) ─▶ reload the view if it follows plays, else only the counts of the views
+```
+
+- `searchExpression()` turns what the user types into the `MATCH` text: every word a quoted prefix term, all required; punctuation separates words and nothing typed reaches FTS5 as syntax. Accents and case are folded by the tokenizer.
+- The search narrows **all three lists and the table**, inside the chosen source or view; the view's top-N is taken first, so "search inside History" means inside the 200.
+- `PlayTracker` is pure logic (fed by `LibraryController` with the time elapsed while the player is playing), so its rule is unit-tested without a clock.
 
 ### Internationalisation (phase 1.3)
 

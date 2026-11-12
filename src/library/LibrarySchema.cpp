@@ -16,8 +16,8 @@ namespace {
 //    (phase 8.3).
 //  - Paths are the absolute, cleaned path as the scanner saw it, compared byte for byte (BINARY).
 //
-// Version 1 is the schema of phase 8.1. Full-text search (8.4) and duplicate detection (8.5) are
-// later steps.
+// Version 1 is the schema of phase 8.1, version 2 adds the full-text index of phase 8.4. Duplicate
+// detection (8.5) is a later step.
 Migration schemaV1() {
     Migration step;
     step.version = 1;
@@ -84,8 +84,66 @@ Migration schemaV1() {
     return step;
 }
 
+// What the full-text index holds for a track, spelled once so that the three triggers and the first
+// fill cannot drift apart (a `'delete'` that does not repeat exactly what was indexed corrupts the
+// index). `name` is the path of a track that has no title tag — the title the user sees is then the
+// file name — and nothing for the others (their path would make every search for "music" match
+// everything).
+QString ftsValues(const QString& row) {
+    return u"%1.title, %1.artist, %1.album, %1.album_artist, %1.genre,"
+           " CASE WHEN %1.title = '' THEN %1.path ELSE '' END"_s.arg(row);
+}
+
+constexpr auto kFtsColumns = "title, artist, album, album_artist, genre, name";
+
+// Version 2: full-text search (phase 8.4).
+//
+// A *contentless* FTS5 table: it keeps the index and not a second copy of the text (the tracks
+// table has the text), and the triggers below keep it in step with `tracks`, so the scanner needs
+// no knowledge of it. `unicode61 remove_diacritics 2` folds case and accents ("Émile", "emile" and
+// "EMILE" are one word); `prefix` indexes make "que" → "Queen" instant on a big library. Letters
+// that are not an accented form of another (ø, ß, æ) are not folded.
+//
+// The play counters (`play_count`, `last_played_at`) are not indexed, and `UPDATE OF` keeps a play
+// from touching the index.
+Migration schemaV2() {
+    Migration step;
+    step.version = 2;
+    step.description = u"Full-text search index over the tags"_s;
+    step.statements = {
+        u"CREATE VIRTUAL TABLE tracks_fts USING fts5("_s + QString::fromLatin1(kFtsColumns) +
+            u", content='', tokenize='unicode61 remove_diacritics 2', prefix='2 3')"_s,
+
+        u"CREATE TRIGGER tracks_fts_insert AFTER INSERT ON tracks BEGIN"
+        "  INSERT INTO tracks_fts(rowid, "_s +
+            QString::fromLatin1(kFtsColumns) + u") SELECT new.id, "_s + ftsValues(u"new"_s) +
+            u"; END"_s,
+
+        u"CREATE TRIGGER tracks_fts_delete AFTER DELETE ON tracks BEGIN"
+        "  INSERT INTO tracks_fts(tracks_fts, rowid, "_s +
+            QString::fromLatin1(kFtsColumns) + u") SELECT 'delete', old.id, "_s +
+            ftsValues(u"old"_s) + u"; END"_s,
+
+        u"CREATE TRIGGER tracks_fts_update AFTER UPDATE OF title, artist, album, album_artist, "
+        u"genre, path"
+        " ON tracks BEGIN"
+        "  INSERT INTO tracks_fts(tracks_fts, rowid, "_s +
+            QString::fromLatin1(kFtsColumns) + u") SELECT 'delete', old.id, "_s +
+            ftsValues(u"old"_s) +
+            u";"
+            "  INSERT INTO tracks_fts(rowid, "_s +
+            QString::fromLatin1(kFtsColumns) + u") SELECT new.id, "_s + ftsValues(u"new"_s) +
+            u"; END"_s,
+
+        // The tracks of a database that already holds some (a library made by 8.2 / 8.3).
+        u"INSERT INTO tracks_fts(rowid, "_s + QString::fromLatin1(kFtsColumns) +
+            u") SELECT t.id, "_s + ftsValues(u"t"_s) + u" FROM tracks t"_s,
+    };
+    return step;
+}
+
 QList<Migration> buildMigrations() {
-    return {schemaV1()};
+    return {schemaV1(), schemaV2()};
 }
 
 } // namespace

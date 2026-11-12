@@ -100,6 +100,58 @@ MenuBar {
                 onObjectRemoved: (index, object) => outputMenu.removeItem(object)
             }
         }
+
+        // How the spectrum is computed (the analyzer is drawn in the player's display; View ▸ Visualization picks
+        // what is drawn). Not remembered between runs yet.
+        PulseMenu {
+            title: qsTr("Spectrum")
+
+            PulseMenu {
+                id: barsMenu
+                title: qsTr("Bars")
+                Instantiator {
+                    model: [8, 16, 32, 64]
+                    delegate: PulseMenuItem {
+                        required property int modelData
+                        text: String(modelData)
+                        marked: Spectrum.bandCount === modelData
+                        onTriggered: Spectrum.bandCount = modelData
+                    }
+                    onObjectAdded: (index, object) => barsMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => barsMenu.removeItem(object)
+                }
+            }
+            PulseMenu {
+                id: fftMenu
+                title: qsTr("FFT size")
+                Instantiator {
+                    model: [512, 1024, 2048, 4096, 8192]
+                    delegate: PulseMenuItem {
+                        required property int modelData
+                        text: String(modelData)
+                        marked: Spectrum.fftSize === modelData
+                        onTriggered: Spectrum.fftSize = modelData
+                    }
+                    onObjectAdded: (index, object) => fftMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => fftMenu.removeItem(object)
+                }
+            }
+            PulseMenu {
+                id: smoothingMenu
+                title: qsTr("Smoothing")
+                Instantiator {
+                    model: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+                    delegate: PulseMenuItem {
+                        required property real modelData
+                        text: modelData.toFixed(1)
+                        marked: Math.abs(Spectrum.smoothing - modelData) < 0.05
+                        onTriggered: Spectrum.smoothing = modelData
+                    }
+                    onObjectAdded: (index, object) => smoothingMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => smoothingMenu.removeItem(object)
+                }
+            }
+        }
     }
 
     PulseMenu {

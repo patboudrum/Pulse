@@ -24,6 +24,9 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
+/// The smart views listed after the folders in the sources.
+constexpr int kViews = 4;
+
 /// A mono 8 kHz 16-bit PCM WAV of silence, @p samples long: small, valid, tagless.
 QByteArray wavBytes(int samples) {
     const auto dataSize = static_cast<std::uint32_t>(samples) * 2;
@@ -129,6 +132,13 @@ private slots:
     void foldersAreAnsweredWithNotices();
     void playingReplacesThePlaylistAndAddingAppendsToIt();
     void startingScansWhatWasWatchedBefore();
+
+    // search, smart views, play counting (8.4)
+    void searchNarrowsTheListsAfterAPause();
+    void theSmartViewsAreEntriesOfTheSources();
+    void aCountedPlayMovesTheTrackThroughTheViews();
+    void aTrackPlayedThroughThePlayerIsCounted();
+    void aTrackLeftEarlyIsNotCounted();
 };
 
 // --- models -------------------------------------------------------------------------------------
@@ -257,7 +267,7 @@ void TestLibraryController::aFolderIsScannedAndItsTracksListed() {
     // count.
     QCOMPARE(titlesOf(*f.library->tracks()), (QStringList{u"a"_s, u"b"_s, u"c"_s}));
     const LibraryEntryModel& sources = *f.library->sources();
-    QCOMPARE(sources.count(), 2);
+    QCOMPARE(sources.count(), 2 + kViews); // all, the folder, the smart views
     QCOMPARE(sources.entry(0).kind, u"all"_s);
     QCOMPARE(sources.entry(0).count, 3);
     QCOMPARE(sources.entry(1).label, QFileInfo(music.path()).fileName());
@@ -321,7 +331,7 @@ void TestLibraryController::choosingSourceArtistAndAlbumNarrowsTheTracks() {
     LibraryController& lib = *f.library;
     QCOMPARE(lib.tracks()->count(), 7);
     QCOMPARE(column(*lib.sources(), LibraryEntryModel::LabelRole),
-             (QStringList{u""_s, u"a"_s, u"b"_s}));
+             (QStringList{u""_s, u"a"_s, u"b"_s, u""_s, u""_s, u""_s, u""_s}));
     // Abba, Queen, then "no artist".
     QCOMPARE(column(*lib.artists(), LibraryEntryModel::LabelRole),
              (QStringList{u""_s, u"Abba"_s, u"Queen"_s, u""_s}));
@@ -382,7 +392,7 @@ void TestLibraryController::aChoiceThatNoLongerExistsFallsBackToAll() {
     // Stop watching folder b: its tracks go, and with them the choice.
     QSignalSpy selection(&lib, &LibraryController::selectionChanged);
     lib.removeFolder(2);
-    QTRY_COMPARE(lib.sources()->count(), 2);
+    QTRY_COMPARE(lib.sources()->count(), 2 + kViews);
     QCOMPARE(lib.folderId(), qint64(0));
     QCOMPARE(lib.sourceRow(), 0);
     QCOMPARE(lib.artistRow(), 0);
@@ -417,7 +427,7 @@ void TestLibraryController::foldersAreAnsweredWithNotices() {
     QTRY_COMPARE(notices.count(), 4);
     QCOMPARE(notices.at(3).at(0).toString(), u"covered"_s);
     QCOMPARE(notices.at(3).at(1).toString(), QDir::cleanPath(music.path()));
-    QCOMPARE(f.library->sources()->count(), 2); // still one folder
+    QCOMPARE(f.library->sources()->count(), 2 + kViews); // still one folder
 }
 
 void TestLibraryController::playingReplacesThePlaylistAndAddingAppendsToIt() {
@@ -483,3 +493,188 @@ void TestLibraryController::startingScansWhatWasWatchedBefore() {
 
 QTEST_MAIN(TestLibraryController)
 #include "test_librarycontroller.moc"
+
+// --- 8.4: search, smart views, play counting
+// -------------------------------------------------------
+
+namespace {
+
+/// A library of three one-second WAV files (no tags: listed by their file names).
+struct ThreeTracks {
+    ThreeTracks() {
+        for (const char* name : {"alpha.wav", "beta.wav", "gamma.wav"}) {
+            QVERIFY(writeWav(music.filePath(QString::fromLatin1(name)), 8000));
+        }
+        f.makeLibrary();
+        f.library->addFolder(QUrl::fromLocalFile(music.path()));
+        QTRY_COMPARE(f.library->tracks()->count(), 3);
+        QTRY_VERIFY(!f.library->scanning());
+    }
+    /// The row of the source whose view key is @p key.
+    int viewRow(const QString& key) {
+        return f.library->sources()->find(
+            [&key](const LibraryEntry& e) { return e.kind == u"view"_s && e.key == key; });
+    }
+    QString pathOf(const QString& name) { return QDir::cleanPath(music.filePath(name)); }
+
+    QTemporaryDir music;
+    Fixture f;
+};
+
+} // namespace
+
+void TestLibraryController::searchNarrowsTheListsAfterAPause() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    QVERIFY(!lib.searching());
+    QSignalSpy applied(&lib, &LibraryController::searchChanged);
+
+    lib.setSearchText(u"AL"_s);
+    QCOMPARE(lib.searchText(), u"AL"_s);
+    QCOMPARE(lib.tracks()->count(), 3); // not yet: the user is still typing
+    lib.setSearchText(u"alp"_s);
+    QTRY_COMPARE(lib.tracks()->count(), 1);
+    QCOMPARE(applied.count(), 1); // one search for the two keystrokes
+    QVERIFY(lib.searching());
+    QCOMPARE(titlesOf(*lib.tracks()), QStringList{u"alpha"_s});
+    // The lists narrow with it: one artist-less group holding the one track.
+    QCOMPARE(lib.artists()->entry(0).count, 1);
+
+    lib.setSearchText(u"nothing like it"_s);
+    QTRY_COMPARE(lib.tracks()->count(), 0);
+    QVERIFY(lib.searching());
+
+    // Clearing the box restores everything at once, without waiting.
+    lib.setSearchText(QString());
+    QCOMPARE(lib.tracks()->count(), 3);
+    QVERIFY(!lib.searching());
+
+    // Punctuation alone is not a search.
+    lib.setSearchText(u" - "_s);
+    QTRY_COMPARE(applied.count(), 4);
+    QVERIFY(!lib.searching());
+    QCOMPARE(lib.tracks()->count(), 3);
+
+    // The search stays when the source changes, and is looked for inside it.
+    lib.setSearchText(u"beta"_s);
+    QTRY_COMPARE(lib.tracks()->count(), 1);
+    lib.selectSource(1); // the folder
+    QCOMPARE(titlesOf(*lib.tracks()), QStringList{u"beta"_s});
+}
+
+void TestLibraryController::theSmartViewsAreEntriesOfTheSources() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    const LibraryEntryModel& sources = *lib.sources();
+    // All music, the folder, then the four views.
+    QCOMPARE(sources.count(), 2 + kViews);
+    QCOMPARE(sources.entry(0).kind, u"all"_s);
+    QCOMPARE(sources.entry(1).kind, u"item"_s);
+    for (const QString& key : {u"recent"_s, u"most"_s, u"never"_s, u"history"_s}) {
+        QVERIFY2(t.viewRow(key) >= 2, qPrintable(key));
+    }
+    QCOMPARE(sources.entry(t.viewRow(u"never"_s)).count, 3);
+    QCOMPARE(sources.entry(t.viewRow(u"most"_s)).count, 0);
+    QCOMPARE(lib.viewKey(), QString());
+    QCOMPARE(lib.statKind(), QString());
+
+    lib.selectSource(t.viewRow(u"recent"_s));
+    QCOMPARE(lib.viewKey(), u"recent"_s);
+    QCOMPARE(lib.statKind(), u"added"_s);
+    QCOMPARE(lib.sourceRow(), t.viewRow(u"recent"_s));
+    QCOMPARE(lib.folderId(), qint64(0)); // a view is not a folder: nothing to remove
+    QCOMPARE(lib.folderName(), QString());
+    QCOMPARE(lib.tracks()->count(), 3);
+    QVERIFY(lib.tracks()->data(lib.tracks()->index(0), LibraryTrackModel::StatRole).toLongLong() >
+            0);
+
+    lib.selectSource(t.viewRow(u"history"_s));
+    QCOMPARE(lib.statKind(), u"played"_s);
+    QCOMPARE(lib.tracks()->count(), 0); // nothing was played yet
+    lib.selectSource(t.viewRow(u"most"_s));
+    QCOMPARE(lib.statKind(), u"plays"_s);
+    lib.selectSource(t.viewRow(u"never"_s));
+    QCOMPARE(lib.statKind(), QString());
+    QCOMPARE(lib.tracks()->count(), 3);
+
+    // The choice survives a reload (a scan finishing, a rescan), and going back to a folder leaves
+    // the view.
+    lib.rescanAll();
+    QTRY_VERIFY(!lib.scanning());
+    QCOMPARE(lib.viewKey(), u"never"_s);
+    QCOMPARE(lib.sourceRow(), t.viewRow(u"never"_s));
+    lib.selectSource(1);
+    QCOMPARE(lib.viewKey(), QString());
+    QCOMPARE(lib.statKind(), QString());
+    QVERIFY(lib.folderId() != 0);
+    lib.selectSource(0);
+    QCOMPARE(lib.sourceRow(), 0);
+}
+
+void TestLibraryController::aCountedPlayMovesTheTrackThroughTheViews() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    QSignalSpy recorded(&lib, &LibraryController::playRecorded);
+    lib.selectSource(t.viewRow(u"never"_s));
+    QCOMPARE(lib.tracks()->count(), 3);
+
+    QVERIFY(!lib.recordPlay(u"/not/in/the/library.mp3"_s));
+    QCOMPARE(recorded.count(), 0);
+    QVERIFY(lib.recordPlay(t.pathOf(u"beta.wav"_s)));
+    QCOMPARE(recorded.count(), 1);
+    QVERIFY(lib.recordPlay(t.pathOf(u"beta.wav"_s)));
+    QTest::qWait(5); // plays are timed to the millisecond: keep their order unambiguous
+    QVERIFY(lib.recordPlay(t.pathOf(u"gamma.wav"_s)));
+
+    // The view the user is looking at follows (after the coalescing delay).
+    QTRY_COMPARE(titlesOf(*lib.tracks()), QStringList{u"alpha"_s});
+    QCOMPARE(lib.sources()->entry(t.viewRow(u"never"_s)).count, 1);
+    QCOMPARE(lib.sources()->entry(t.viewRow(u"most"_s)).count, 2);
+    QCOMPARE(lib.viewKey(), u"never"_s); // still on the same view
+
+    lib.selectSource(t.viewRow(u"most"_s));
+    QCOMPARE(titlesOf(*lib.tracks()), (QStringList{u"beta"_s, u"gamma"_s}));
+    QCOMPARE(lib.tracks()->data(lib.tracks()->index(0), LibraryTrackModel::StatRole).toLongLong(),
+             qint64(2));
+    lib.selectSource(t.viewRow(u"history"_s));
+    QCOMPARE(titlesOf(*lib.tracks()), (QStringList{u"gamma"_s, u"beta"_s})); // the latest first
+    // The counts next to the views are current even when another source is shown.
+    lib.selectSource(0);
+    QVERIFY(lib.recordPlay(t.pathOf(u"alpha.wav"_s)));
+    QTRY_COMPARE(lib.sources()->entry(t.viewRow(u"never"_s)).count, 0);
+}
+
+void TestLibraryController::aTrackPlayedThroughThePlayerIsCounted() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    QSignalSpy recorded(&lib, &LibraryController::playRecorded);
+    // alpha.wav lasts one second: it counts after half of it.
+    lib.tracks()->click(0);
+    QVERIFY(lib.playSelected());
+    QCOMPARE(t.f.player->state(), PlayerController::Playing);
+    QTRY_COMPARE_WITH_TIMEOUT(recorded.count(), 1, 5000);
+    QCOMPARE(recorded.first().first().toString(), t.pathOf(u"alpha.wav"_s));
+    // It does not count twice while it keeps playing.
+    QTest::qWait(700);
+    QCOMPARE(recorded.count(), 1);
+    lib.selectSource(t.viewRow(u"history"_s));
+    QCOMPARE(titlesOf(*lib.tracks()), QStringList{u"alpha"_s});
+}
+
+void TestLibraryController::aTrackLeftEarlyIsNotCounted() {
+    ThreeTracks t;
+    LibraryController& lib = *t.f.library;
+    QSignalSpy recorded(&lib, &LibraryController::playRecorded);
+    lib.tracks()->click(0);
+    QVERIFY(lib.playSelected());
+    QTest::qWait(150); // well under half a second
+    t.f.player->stop();
+    QTest::qWait(900); // stopped time is not listening time
+    QCOMPARE(recorded.count(), 0);
+    // Paused likewise: play again, pause at once, wait.
+    QVERIFY(lib.playSelected());
+    t.f.player->togglePlayPause();
+    QCOMPARE(t.f.player->state(), PlayerController::Paused);
+    QTest::qWait(900);
+    QCOMPARE(recorded.count(), 0);
+}

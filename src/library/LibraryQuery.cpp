@@ -43,11 +43,41 @@ struct Where {
 
 Where buildWhere(const LibraryFilter& filter, bool withArtist, bool withAlbum) {
     Where where;
-    where.sql = u"WHERE missing = 0"_s;
+    // What every track of the library must satisfy, and the folder it belongs to; the view's inner
+    // selection (the "last 200") starts from the same set.
+    QString base = u"missing = 0"_s;
+    QVariantList baseArgs;
     if (filter.folderId != 0) {
-        where.sql += u" AND folder_id = ?"_s;
-        where.args.append(filter.folderId);
+        base += u" AND folder_id = ?"_s;
+        baseArgs.append(filter.folderId);
     }
+    where.sql = u"WHERE " + base;
+    where.args = baseArgs;
+
+    // A ranking view is a "top N" inside the folder: the subquery picks the N, the outer query then
+    // applies the artist, album and search on top of them (a search looks *within* the view).
+    const auto ranking = [&](const QString& condition, const QString& order) {
+        where.sql += u" AND id IN (SELECT id FROM tracks WHERE " + base + condition +
+                     u" ORDER BY " + order + u" LIMIT " + QString::number(kViewLimit) + u")";
+        where.args.append(baseArgs);
+    };
+    switch (filter.view) {
+    case LibraryView::None:
+        break;
+    case LibraryView::RecentlyAdded:
+        ranking({}, u"added_at DESC, id DESC"_s);
+        break;
+    case LibraryView::MostPlayed:
+        ranking(u" AND play_count > 0"_s, u"play_count DESC, last_played_at DESC, id"_s);
+        break;
+    case LibraryView::NeverPlayed:
+        where.sql += u" AND play_count = 0"_s;
+        break;
+    case LibraryView::History:
+        ranking(u" AND last_played_at IS NOT NULL"_s, u"last_played_at DESC, id DESC"_s);
+        break;
+    }
+
     if (withArtist && !filter.anyArtist) {
         where.sql += u" AND " + kGroupNoCase + u" = ?";
         // A QString that is null would be bound as NULL: "no artist" is the empty string.
@@ -56,6 +86,10 @@ Where buildWhere(const LibraryFilter& filter, bool withArtist, bool withAlbum) {
     if (withAlbum && !filter.anyAlbum) {
         where.sql += u" AND album = ?"_s;
         where.args.append(filter.album.isNull() ? QString(u""_s) : filter.album);
+    }
+    if (const QString match = searchExpression(filter.search); !match.isEmpty()) {
+        where.sql += u" AND id IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?)"_s;
+        where.args.append(match);
     }
     return where;
 }
@@ -106,6 +140,64 @@ int rankOf(const QHash<QString, int>& ranks, const QString& name) {
 }
 
 } // namespace
+
+ViewStat viewStat(LibraryView view) {
+    switch (view) {
+    case LibraryView::RecentlyAdded:
+        return ViewStat::Added;
+    case LibraryView::MostPlayed:
+        return ViewStat::Plays;
+    case LibraryView::History:
+        return ViewStat::LastPlayed;
+    case LibraryView::None:
+    case LibraryView::NeverPlayed:
+        break;
+    }
+    return ViewStat::None;
+}
+
+QString searchExpression(const QString& text) {
+    // Words are runs of letters, digits and the marks of decomposed accents; anything else
+    // (spaces, punctuation, quotes, `*`, `-`, `:` … everything FTS5 gives a meaning to) separates.
+    const QString normalized = text.normalized(QString::NormalizationForm_C);
+    QStringList terms;
+    QString word;
+    const auto flush = [&] {
+        if (!word.isEmpty()) {
+            terms.append(u"\"" + word + u"\"*");
+            word.clear();
+        }
+    };
+    for (const QChar ch : normalized) {
+        if (ch.isLetterOrNumber() || ch.isMark()) {
+            word += ch;
+        } else {
+            flush();
+        }
+    }
+    flush();
+    return terms.join(u' ');
+}
+
+ViewCounts queryViewCounts(QSqlDatabase db) {
+    ViewCounts counts;
+    QSqlQuery query(db);
+    if (!run(query,
+             u"SELECT COUNT(*), SUM(play_count > 0), SUM(last_played_at IS NOT NULL) "
+             "FROM tracks WHERE missing = 0"_s,
+             {}) ||
+        !query.next()) {
+        return counts;
+    }
+    const int total = query.value(0).toInt();
+    const int played = query.value(1).toInt(); // NULL (no rows) reads as 0
+    const int everPlayed = query.value(2).toInt();
+    counts.recentlyAdded = std::min(total, kViewLimit);
+    counts.mostPlayed = std::min(played, kViewLimit);
+    counts.neverPlayed = total - played;
+    counts.history = std::min(everPlayed, kViewLimit);
+    return counts;
+}
 
 QList<FolderRow> queryFolders(QSqlDatabase db) {
     QList<FolderRow> rows;
@@ -190,15 +282,17 @@ QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter) {
     struct Raw {
         TrackRow row;
         QString group; // the artist the track is filed under
+        qint64 lastPlayed = 0;
     };
     std::vector<Raw> raws;
 
+    const ViewStat stat = viewStat(filter.view);
     const Where where = buildWhere(filter, true, true);
     {
         QSqlQuery query(db);
         if (!run(query,
                  u"SELECT id, path, title, artist, album, album_artist, track_no, disc_no, year, "
-                 "duration_ms, bitrate_kbps FROM tracks " +
+                 "duration_ms, bitrate_kbps, added_at, play_count, last_played_at FROM tracks " +
                      where.sql,
                  where.args)) {
             return {};
@@ -221,6 +315,20 @@ QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter) {
             row.year = query.value(8).toInt();
             row.durationMs = query.value(9).toLongLong();
             row.bitrateKbps = query.value(10).toInt();
+            raw.lastPlayed = query.value(13).toLongLong(); // NULL (never) reads as 0
+            switch (stat) {
+            case ViewStat::Added:
+                row.stat = query.value(11).toLongLong();
+                break;
+            case ViewStat::Plays:
+                row.stat = query.value(12).toLongLong();
+                break;
+            case ViewStat::LastPlayed:
+                row.stat = raw.lastPlayed;
+                break;
+            case ViewStat::None:
+                break;
+            }
             raws.push_back(std::move(raw));
         }
     }
@@ -251,6 +359,15 @@ QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter) {
     std::vector<std::size_t> order(raws.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        const TrackRow& ra = raws[a].row;
+        const TrackRow& rb = raws[b].row;
+        // A ranking view puts its own order first (the usual one breaks ties).
+        if (stat != ViewStat::None && ra.stat != rb.stat) {
+            return ra.stat > rb.stat;
+        }
+        if (stat == ViewStat::Plays && raws[a].lastPlayed != raws[b].lastPlayed) {
+            return raws[a].lastPlayed > raws[b].lastPlayed;
+        }
         const Key& ka = keys[a];
         const Key& kb = keys[b];
         if (ka.artist != kb.artist) {
@@ -259,8 +376,6 @@ QList<TrackRow> queryTracks(QSqlDatabase db, const LibraryFilter& filter) {
         if (ka.album != kb.album) {
             return ka.album < kb.album;
         }
-        const TrackRow& ra = raws[a].row;
-        const TrackRow& rb = raws[b].row;
         if (ra.discNo != rb.discNo) {
             return ra.discNo < rb.discNo;
         }

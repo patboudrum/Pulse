@@ -325,6 +325,22 @@
         <translation>Toute la musique</translation>
     </message>
     <message>
+        <source>Recently added</source>
+        <translation>Ajouts récents</translation>
+    </message>
+    <message>
+        <source>Most played</source>
+        <translation>Plus écoutées</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>Jamais écoutées</translation>
+    </message>
+    <message>
+        <source>History</source>
+        <translation>Historique</translation>
+    </message>
+    <message>
         <source>Artist</source>
         <translation>Artiste</translation>
     </message>
@@ -349,6 +365,18 @@
         <translation>Album inconnu</translation>
     </message>
     <message>
+        <source>Search the library</source>
+        <translation>Rechercher dans la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Type words of a title, an artist or an album; accents and capitals do not matter</source>
+        <translation>Tapez des mots d’un titre, d’un artiste ou d’un album ; les accents et les majuscules n’ont pas d’importance</translation>
+    </message>
+    <message>
+        <source>Clear the search</source>
+        <translation>Effacer la recherche</translation>
+    </message>
+    <message>
         <source>Title</source>
         <translation>Titre</translation>
     </message>
@@ -365,12 +393,36 @@
         <translation>La bibliothèque n’est pas disponible : %1</translation>
     </message>
     <message>
+        <source>Added</source>
+        <translation>Ajoutée</translation>
+    </message>
+    <message>
+        <source>Plays</source>
+        <translation>Écoutes</translation>
+    </message>
+    <message>
+        <source>Last played</source>
+        <translation>Dernière écoute</translation>
+    </message>
+    <message>
         <source>The library is empty. Add the folders that hold your music.</source>
         <translation>La bibliothèque est vide. Ajoutez les dossiers qui contiennent votre musique.</translation>
     </message>
     <message>
         <source>Scanning your music…</source>
         <translation>Analyse de votre musique…</translation>
+    </message>
+    <message>
+        <source>No track matches “%1”.</source>
+        <translation>Aucune piste ne correspond à « %1 ».</translation>
+    </message>
+    <message>
+        <source>Nothing has been played yet.</source>
+        <translation>Rien n’a encore été écouté.</translation>
+    </message>
+    <message>
+        <source>Every track has been played.</source>
+        <translation>Toutes les pistes ont été écoutées.</translation>
     </message>
     <message>
         <source>No tracks here.</source>
@@ -468,66 +520,6 @@
         <translation>Ajouter un dossier de musique à la bibliothèque</translation>
     </message>
     <message>
-        <source>Backend: %1 · Blur: %2</source>
-        <translation>Moteur&#xa0;: %1 · Flou&#xa0;: %2</translation>
-    </message>
-    <message>
-        <source>active</source>
-        <translation>actif</translation>
-    </message>
-    <message>
-        <source>off</source>
-        <translation>désactivé</translation>
-    </message>
-    <message>
-        <source>unavailable</source>
-        <translation>indisponible</translation>
-    </message>
-    <message>
-        <source>Theme: %1</source>
-        <translation>Thème&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>%1 / %2</source>
-        <translation>%1 / %2</translation>
-    </message>
-    <message>
-        <source>No file loaded</source>
-        <translation>Aucun fichier chargé</translation>
-    </message>
-    <message>
-        <source>%1 kbps</source>
-        <translation>%1 kb/s</translation>
-    </message>
-    <message>
-        <source>%1 kHz</source>
-        <translation>%1 kHz</translation>
-    </message>
-    <message>
-        <source>Mono</source>
-        <translation>Mono</translation>
-    </message>
-    <message>
-        <source>Stereo</source>
-        <translation>Stéréo</translation>
-    </message>
-    <message>
-        <source>%1 channels</source>
-        <translation>%1 canaux</translation>
-    </message>
-    <message>
-        <source>Bars: %1</source>
-        <translation>Barres : %1</translation>
-    </message>
-    <message>
-        <source>FFT: %1</source>
-        <translation>FFT : %1</translation>
-    </message>
-    <message>
-        <source>Smoothing: %1</source>
-        <translation>Lissage : %1</translation>
-    </message>
-    <message>
         <source>PULSE — Equalizer</source>
         <translation>PULSE — Égaliseur</translation>
     </message>
@@ -538,10 +530,6 @@
     <message>
         <source>PULSE — Library</source>
         <translation>PULSE — Bibliothèque</translation>
-    </message>
-    <message>
-        <source>The saved audio output was not found: using the system default.</source>
-        <translation>La sortie audio enregistrée est introuvable : la sortie par défaut du système est utilisée.</translation>
     </message>
     <message>
         <source>Open audio files</source>
@@ -803,6 +791,18 @@
         <translation>Sortie audio</translation>
     </message>
     <message>
+        <source>Bars</source>
+        <translation>Barres</translation>
+    </message>
+    <message>
+        <source>FFT size</source>
+        <translation>Taille de la FFT</translation>
+    </message>
+    <message>
+        <source>Smoothing</source>
+        <translation>Lissage</translation>
+    </message>
+    <message>
         <source>&amp;View</source>
         <translation>&amp;Affichage</translation>
     </message>
@@ -832,6 +832,10 @@
     <message>
         <source>No track loaded</source>
         <translation>Aucun morceau chargé</translation>
+    </message>
+    <message>
+        <source>The saved audio output was not found: using the system default.</source>
+        <translation>La sortie audio enregistrée est introuvable : la sortie par défaut du système est utilisée.</translation>
     </message>
     <message>
         <source>%1 kbps</source>
