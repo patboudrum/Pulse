@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 8.5** (following the folders, missing / moved files, duplicates, the 50 000-track test).
+> Living document, updated at the end of each phase. Current state: **phase 9.1** (covers: extraction, thumbnail cache, Album Art module, covers in the playlist and the library).
 
 ## 1. Stack
 
@@ -9,7 +9,8 @@
 | Language / UI | C++20, Qt 6.8+ (Qt Quick / QML) |
 | Build | CMake ≥ 3.24, CMakePresets, Ninja (CI) |
 | Audio (step 2) | miniaudio via vcpkg (WASAPI / PipeWire-Pulse) — since 2.1; FFmpeg decoding (dynamic link) + TagLib tags — since 2.2; custom biquad EQ — since 4.1; KissFFT (via vcpkg) for the spectrum — since 2.5 |
-| Tags (planned, step 8) | TagLib |
+| Tags | TagLib — tags and audio properties since 2.2 / 8.2; embedded pictures (`complexProperties("PICTURE")`, TagLib ≥ 1.13) since 9.1 |
+| Covers (step 9) | `QImageReader` / `QImage` (Qt Gui) decode and scale; thumbnails cached as JPEG / PNG files + a small binary index in the user's cache directory; served to QML by an asynchronous `QQuickImageProvider` — since 9.1 |
 | Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2), duplicate index since 8.5 (migration 3) |
 | OS integration (planned, step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (MPRIS2), WinRT (SMTC), SNI tray |
 | Skins (planned, step 7) | Hybrid design tokens + assets (SVG/PNG/fonts), then optional JSON layout. **Skins never contain executable code.** |
@@ -30,15 +31,16 @@ CMakeLists.txt  CMakePresets.json  cmake/        build configuration and helpers
 src/core/        Qt-free foundations (app info; later paths, logging)       [exists]
 src/app/         main.cpp, application bootstrap, QML module "Pulse"        [exists]
 src/audio/       engine, ring buffer, decoders (FFmpeg, miniaudio), (later: DSP EQ, FFT)  [exists: AudioEngine]
-src/metadata/    tag + audio-property reader (TagLib), Qt-free              [exists: TagReader]
+src/metadata/    tag + audio-property reader and embedded-picture reader (TagLib), Qt-free  [exists: TagReader, EmbeddedCover]
 src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exists: PlayQueue]
 src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
                  (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
 src/library/     SQLite database: schema, migrations, connection, folder scanner, queries, full-text search, play counter (Qt Core + Sql; tags via pulse_metadata); later covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery, LibraryPlays, LibraryMissing, FolderWatcher; step 8, 9]
+src/cover/       cover lookup (tags, then cover.jpg / folder.jpg / front.png next to the file) + disk cache of thumbnails (Qt Core + Gui; tags via pulse_metadata)  [exists: CoverStore; step 9.1]
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
-src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, DisplayFormat, Fonts]
+src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, CoverImageProvider (+ `Covers`), DisplayFormat, Fonts]
 qml/             QML components (flat): Main, TitleBar, PlayerModule, EqualizerModule, ModuleHeader, IconButton, ... [exists]
 resources/       translations/ (pulse_fr.ts), icons/lucide/ (SVG), fonts/ (Inter, JetBrains Mono; OFL) [exists]
 skins/           built-in skins (docs/skin-template = the model)            [exists: pulse-glass-dark, pulse-neon, pulse-light, pulse-retro]
@@ -225,7 +227,7 @@ scanner.libraryChanged ─▶ (500 ms coalescing timer) ─▶ reloadAll() ─�
 LibraryModule  sources ─▶ artists ─▶ albums ─▶ tracks      selectSource / selectArtist / selectAlbum (row, 0 = "all"); each narrows what is below
                Play / double-click / Enter ─▶ Library.playSelected() ─▶ PlayerController.openMedia(urls)    (replaces the playlist, starts it)
                Add to playlist            ─▶ Library.addSelected()  ─▶ PlayerController.addMedia(urls)
-Settings.libraryVisible / libraryShaded / moduleOrder ("library" third) ─▶ Main.qml (stack height, DetachedWindow "library") · PlayerModule ML button · View ▸ Library / Alt+L
+Settings.libraryVisible / libraryShaded / moduleOrder ("library" third; "albumart" fourth since 9.1) ─▶ Main.qml (stack height, DetachedWindow "library") · PlayerModule ML button · View ▸ Library / Alt+L
 ```
 
 - `LibraryQuery` is plain functions on a `QSqlDatabase` (Qt Core + Sql), unit-tested on an in-memory database. Tracks flagged `missing` are never listed. The *artist* of a track is its album artist when the tags give one, else its artist (so a
@@ -265,6 +267,27 @@ LibrarySchema v3: idx_tracks_title_artist  ─▶ duplicateIdsSql(): t.id WHERE 
 
 - `FolderWatcher` is a plain `QObject` of `pulse_library` (Qt Core), tested with real files; it never scans, it only says *which* folder to scan. `LibraryScanner` gained one request, `forgetMissing`, which (like a removal) `cancel()` leaves alone.
 - `LibraryView` gained `Duplicates` and `Missing`; `Missing` is the only view whose base condition is `missing = 1`. `ViewStat::Path` makes the table's extra column show the `path` role.
+
+### Covers (phase 9.1, ADR-0040)
+
+```
+audio file ─▶ CoverStore.thumbnailFile(path)  (thread-safe; work done outside the lock)
+   1. index hit? (path → size + mtime unchanged)  ─▶ thumbnail name, or "no picture of its own"
+   2. else pulse_metadata::readEmbeddedCover()  (TagLib "PICTURE": Front Cover, else the first)  ─▶ decode ─▶ thumbnail
+   3. else the folder: cover | folder | front | album | albumart  ×  jpg | jpeg | png | webp | bmp  (any case)  ─▶ decode ─▶ thumbnail
+        folder answers are cached per directory (directory mtime + the image's size / mtime)
+thumbnail = ≤ 320 px, never enlarged, "<cache>/<sha-256 of the source bytes, 40 hex>.jpg|png"  (an album's tracks share one file)
+<cache> = ~/.cache/pulse/covers   (%LOCALAPPDATA%\cache\PULSE\covers)     index.bin = QDataStream, versioned, written ≤ every 10 s and at exit
+main: CoverStore (before the engine) ─▶ CoverImageProvider (engine-owned, own 2-thread pool) ─▶ image://pulse-cover/<base64url(path)>
+      housekeeping pool: CoverStore.trim(256 MB) once at start (oldest thumbnails first)
+QML:  Covers.url(path) ─▶ CoverImage { path } ─▶ Image (async)   hasCover = Ready && implicitWidth > 1   (no cover = a 1 × 1 transparent answer)
+      AlbumArtModule (`side` or horizontal) ─ PlayerController.source / title / artist / album      PlaylistModule rows · LibraryModule track rows ─ 18 px CoverImage
+Settings.albumArtVisible / albumArtShaded ─▶ Main.qml: stacked = a 220 px panel RIGHT of the stack (`sideWidth`; the stack items get `rightMargin: sideWidth`; window wider by it; taller only by `albumArtExtra` = what the panel lacks of the stack's height) · detached = DetachedWindow "albumart" · PlayerModule button · View ▸ Album art / Alt+A
+```
+
+- `CoverStore` is not a `QObject` and knows nothing of QML: it can serve MPRIS / SMTC (10.2, 10.3) with `thumbnailFile()` (a real file path). The image provider is the only Quick-aware piece.
+- Nothing is read until a view asks: the scanner does not look at covers (50 000 tracks would mean 50 000 tag reads at scan time); a row that is drawn asks, off the UI thread.
+- Everything that comes from outside is checked: embedded pictures and image files ≤ 24 MB, ≤ 40 megapixels, aspect ≤ 10:1, ≥ 8 px a side; the index is validated on load (magic, version, counts, and every thumbnail name must be exactly 40 hex digits + `.jpg` / `.png`, so a doctored index cannot name a path).
 
 ### Internationalisation (phase 1.3)
 

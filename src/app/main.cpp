@@ -1,10 +1,12 @@
 #include "audio/AudioEngine.h"
 #include "core/AppInfo.h"
+#include "cover/CoverStore.h"
 #include "library/LibraryDatabase.h"
 #include "playlist/MediaFiles.h"
 #include "settings/EqualizerPresets.h"
 #include "settings/Settings.h"
 #include "skins/SkinLoader.h"
+#include "ui/CoverImageProvider.h"
 #include "ui/EqualizerController.h"
 #include "ui/Fonts.h"
 #include "ui/IconProvider.h"
@@ -26,6 +28,7 @@
 #include <QList>
 #include <QQmlApplicationEngine>
 #include <QString>
+#include <QThreadPool>
 #include <QUrl>
 #include <QtGlobal>
 
@@ -168,7 +171,19 @@ int main(int argc, char* argv[]) {
     // each other.
     pulse::ui::WindowGroup windowGroup(settings);
 
+    // The covers of the tracks (thumbnails cached on disk, tags read on demand). Declared before
+    // the engine, which owns the image provider that uses it, so it outlives it. The cache is
+    // brought back under its size limit in the background (the pool waits for that at exit, before
+    // the store goes).
+    pulse::cover::CoverStore covers(pulse::cover::CoverStore::defaultDirectory());
+    QThreadPool housekeeping;
+    housekeeping.setMaxThreadCount(1);
+    housekeeping.start([&covers] { covers.trim(); });
+
     QQmlApplicationEngine engine;
+    // `image://pulse-cover/<id>`: the cover of an audio file (see `Covers.url` in QML).
+    engine.addImageProvider(QString::fromLatin1(pulse::ui::CoverImageProvider::kProviderName),
+                            new pulse::ui::CoverImageProvider(covers));
     // `image://pulse-icons/<name>?color=<rrggbb>`: built-in SVG icons tinted with a theme colour.
     engine.addImageProvider(QStringLiteral("pulse-icons"), new pulse::ui::IconProvider);
     // `image://pulse-skin-preview/<skin id>`: the preview image a skin declares.

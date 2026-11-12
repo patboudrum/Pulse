@@ -5,6 +5,10 @@ QtObject {
     enum Repeat { RepeatOff, RepeatAll, RepeatOne }
 
     property bool hasMedia: true
+    property string source: "/home/me/Music/queen/bohemian.flac"
+    property string title: "Bohemian Rhapsody"
+    property string artist: "Queen"
+    property string album: "A Night at the Opera"
     property int queueLength: 3
     property bool hasNext: true
     property double position: 10

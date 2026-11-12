@@ -40,6 +40,8 @@ qt_add_qml_module(pulse_ui
     VERSION 1.0
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Pulse/Ui"
     SOURCES
+        CoverImageProvider.cpp
+        CoverImageProvider.h
         DisplayFormat.cpp
         DisplayFormat.h
         EqualizerController.cpp
@@ -88,6 +90,7 @@ target_include_directories(pulse_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_features(pulse_ui PUBLIC cxx_std_20)
 target_link_libraries(pulse_ui PUBLIC
     pulse::audio
+    pulse::cover
     pulse::library
     pulse::metadata
     pulse::platform

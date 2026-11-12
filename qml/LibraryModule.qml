@@ -13,7 +13,7 @@ import Pulse.Ui
 //   │  Most played …  │ │                   │ │                   │
 //   └─────────────────┘ └───────────────────┘ └───────────────────┘
 //   (🔍 Search the library…                                         ×)     ← narrows all three lists and the table
-//   Title                          Artist           Album            Time   [Added | Plays | Last played]
+//   ▫ Title                        Artist           Album            Time   [Added | Plays | Last played]   (▫ = the track's cover)
 //   Fernando                       ABBA             Greatest Hits    4:14   ← the tracks that match the choices
 //   …
 //   [Play] [Add to playlist]                 12 of 1204 selected · 82:10
@@ -528,6 +528,8 @@ Item {
         readonly property int artistWidth: Math.round((width - 24 - statWidth) * 0.24)
         readonly property int albumWidth: hasPath ? 0 : Math.round((width - 24 - statWidth) * 0.24)
         readonly property int titleWidth: width - 24 - timeWidth - statWidth - artistWidth - albumWidth
+        // The room a track's cover takes before its title (the missing files have none to show).
+        readonly property int coverSlot: Library.view === "missing" ? 0 : 24
 
         Item {
             id: tableHeader
@@ -547,8 +549,8 @@ Item {
                 font.letterSpacing: 1.1
             }
             HeaderText {
-                x: 6
-                width: panel.titleWidth - 6
+                x: 6 + panel.coverSlot
+                width: panel.titleWidth - 6 - panel.coverSlot
                 text: qsTr("Title").toUpperCase()
             }
             HeaderText {
@@ -650,9 +652,20 @@ Item {
                 }
                 // The table's rows start 4 px left of its header (the rows' own margin): the cells are placed
                 // so that their text lines up with the header's.
+                // For the tests.
+                property alias cover: thumb
+                CoverImage {
+                    id: thumb
+                    visible: panel.coverSlot > 0
+                    x: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 18
+                    path: panel.coverSlot > 0 ? row.path : ""
+                }
                 Cell {
-                    x: 10
-                    width: panel.titleWidth - 6
+                    x: 10 + panel.coverSlot
+                    width: panel.titleWidth - 6 - panel.coverSlot
                     text: row.title
                     color: Theme.text
                 }

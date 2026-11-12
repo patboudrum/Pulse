@@ -37,6 +37,8 @@ const QString kKeyPlaylistShaded = QStringLiteral("layout/playlistShaded");
 const QString kKeyLibraryVisible = QStringLiteral("layout/libraryVisible");
 const QString kKeyLibraryShaded = QStringLiteral("layout/libraryShaded");
 const QString kKeyLibraryWatch = QStringLiteral("library/watch");
+const QString kKeyAlbumArtVisible = QStringLiteral("layout/albumArtVisible");
+const QString kKeyAlbumArtShaded = QStringLiteral("layout/albumArtShaded");
 const QString kOldKeyEqualizerVisible = QStringLiteral("equalizer/visible");
 const QString kOldKeyEqualizerShaded = QStringLiteral("equalizer/shaded");
 const QString kOldKeyPlaylistVisible = QStringLiteral("playlist/visible");
@@ -240,6 +242,8 @@ void Settings::load() {
     m_libraryVisible = parseBool(m_store->value(kKeyLibraryVisible), m_libraryVisible);
     m_libraryShaded = parseBool(m_store->value(kKeyLibraryShaded), m_libraryShaded);
     m_libraryWatch = parseBool(m_store->value(kKeyLibraryWatch), m_libraryWatch);
+    m_albumArtVisible = parseBool(m_store->value(kKeyAlbumArtVisible), m_albumArtVisible);
+    m_albumArtShaded = parseBool(m_store->value(kKeyAlbumArtShaded), m_albumArtShaded);
     if (const QString mode = m_store->value(kKeyLayoutMode).toString().trimmed().toLower();
         layoutModes().contains(mode)) {
         m_layoutMode = mode;
@@ -445,7 +449,8 @@ void Settings::setRepeat(int mode) {
 }
 
 QStringList Settings::defaultModuleOrder() {
-    return {QStringLiteral("equalizer"), QStringLiteral("playlist"), QStringLiteral("library")};
+    return {QStringLiteral("equalizer"), QStringLiteral("playlist"), QStringLiteral("library"),
+            QStringLiteral("albumart")};
 }
 
 QStringList Settings::sanitizedModuleOrder(const QStringList& order) {
@@ -501,6 +506,32 @@ void Settings::setLibraryWatch(bool watch) {
     m_libraryWatch = watch;
     store(kKeyLibraryWatch, m_libraryWatch);
     emit libraryWatchChanged();
+}
+
+bool Settings::albumArtVisible() const {
+    return m_albumArtVisible;
+}
+
+void Settings::setAlbumArtVisible(bool visible) {
+    if (visible == m_albumArtVisible) {
+        return;
+    }
+    m_albumArtVisible = visible;
+    store(kKeyAlbumArtVisible, m_albumArtVisible);
+    emit albumArtVisibleChanged();
+}
+
+bool Settings::albumArtShaded() const {
+    return m_albumArtShaded;
+}
+
+void Settings::setAlbumArtShaded(bool shaded) {
+    if (shaded == m_albumArtShaded) {
+        return;
+    }
+    m_albumArtShaded = shaded;
+    store(kKeyAlbumArtShaded, m_albumArtShaded);
+    emit albumArtShadedChanged();
 }
 
 QStringList Settings::moduleOrder() const {

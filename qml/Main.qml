@@ -24,7 +24,7 @@ Window {
     property bool quitting: false
     onClosing: quitting = true
 
-    // The equaliser, the playlist and the library stack under the player: the window is taller by their height
+    // The equaliser, the playlist, the library and the album art stack under the player: the window is taller by their height
     // while they are shown, and by their strip alone while they are shaded (a module's own
     // `implicitHeight` already says which). The window's size and place are remembered by
     // `WindowMemory`, one placement for each mode. (Detached, they are windows: nothing stacks.)
@@ -33,10 +33,18 @@ Window {
     // The skin may make the player taller or shorter than the default arrangement (ADR-0034): the window
     // follows, like it does for a module.
     readonly property int libraryExtra: Settings.libraryVisible && !detachedLayout ? library.implicitHeight : 0
+    // The album art sits beside the stack, not in it (ADR-0040): the window is wider by `sideWidth` while it is
+    // shown, and is made taller only when the side panel would not fit in the stack's height.
+    readonly property int sideWidth: Settings.albumArtVisible && !detachedLayout && !miniLayout ? 220 : 0
+    readonly property int stackExtra: equalizerExtra + playlistExtra + libraryExtra + player.layoutExtra
+    readonly property int albumArtExtra: sideWidth > 0 ? Math.max(0, menuBar.y + albumArt.implicitHeight + 8 - (baseHeight + stackExtra)) : 0
     readonly property int playerExtra: player.layoutExtra
-    readonly property int modulesExtra: equalizerExtra + playlistExtra + libraryExtra + playerExtra
-    // What the window's height already makes room for (see `onModulesExtraChanged`).
+    readonly property int modulesExtra: equalizerExtra + playlistExtra + libraryExtra + albumArtExtra + playerExtra
+    // What the window's height already makes room for (see `onModulesExtraChanged`), and its width for the side panel.
     property int appliedExtra: 0
+    property int appliedSide: 0
+    // The mini-player layout, like `detachedLayout` only changed once `changeMode` has moved the window.
+    property bool miniLayout: false
     property bool ready: false
 
     // The window without any module: the title bar, the menu bar and the player (266 px) and a margin under it.
@@ -58,7 +66,7 @@ Window {
     // The size the window starts with when nothing was remembered for the mode: the player plus the
     // modules that are shown, or the strip. Set once (a bound `height` would be lost at the first resize).
     function defaultSize() {
-        return mini ? Qt.size(400, miniPlayer.stripHeight) : Qt.size(520, baseHeight + modulesExtra)
+        return mini ? Qt.size(400, miniPlayer.stripHeight) : Qt.size(520 + sideWidth, baseHeight + modulesExtra)
     }
 
     // The smallest and largest window of the mode: the mini-player is a strip of fixed height.
@@ -69,7 +77,7 @@ Window {
             maximumHeight = miniPlayer.stripHeight
         } else {
             maximumHeight = 16777215
-            minimumWidth = 360
+            minimumWidth = 360 + sideWidth
             minimumHeight = baseHeight + modulesExtra
         }
     }
@@ -80,7 +88,9 @@ Window {
         if (Settings.layoutMode === "detached" && !WindowMemory.positioning)
             Settings.layoutMode = "stacked"
         detachedLayout = Settings.layoutMode === "detached"
+        miniLayout = Settings.layoutMode === "mini"
         appliedExtra = modulesExtra
+        appliedSide = sideWidth
         applyLimits()
         WindowMemory.window = root
         WindowMemory.mode = Settings.layoutMode
@@ -103,9 +113,11 @@ Window {
         WindowMemory.pause()
         WindowGroup.remove("player")
         detachedLayout = Settings.layoutMode === "detached"
+        miniLayout = Settings.layoutMode === "mini"
         if (maximized)
             showNormal()
         appliedExtra = modulesExtra
+        appliedSide = sideWidth
         applyLimits()
         WindowMemory.mode = Settings.layoutMode
         WindowMemory.restore(defaultSize())
@@ -128,6 +140,8 @@ Window {
                 y += playlist.implicitHeight
             else if (other === "library" && Settings.libraryVisible)
                 y += library.implicitHeight
+            else if (other === "albumart" && Settings.albumArtVisible)
+                y += albumArt.implicitHeight
         }
         return Qt.point(root.x, y)
     }
@@ -181,6 +195,26 @@ Window {
         } else {
             minimumHeight = baseHeight + modulesExtra
             resizeBy(delta)
+        }
+    }
+
+    // Showing or hiding the side panel widens or narrows the window by its width (the minimum goes first when the
+    // window can shrink and last when it grows, as for the height).
+    onSideWidthChanged: {
+        if (!ready || changingMode)
+            return
+        const delta = sideWidth - appliedSide
+        appliedSide = sideWidth
+        if (mini)
+            return
+        if (delta > 0) {
+            if (!maximized)
+                width += delta
+            minimumWidth = 360 + sideWidth
+        } else {
+            minimumWidth = 360 + sideWidth
+            if (!maximized)
+                width = Math.max(width + delta, minimumWidth)
         }
     }
 
@@ -260,7 +294,7 @@ Window {
     PlayerActions {
         id: playerActions
         // Bare-key shortcuts leave the keys to an open menu or dialog.
-        suspended: menuBar.menuOpen || shortcutsDialog.visible || aboutDialog.visible || skinsDialog.visible || equalizer.popupOpen || playlist.popupOpen || library.popupOpen || saveDialog.visible || libraryFolderDialog.visible
+        suspended: menuBar.menuOpen || shortcutsDialog.visible || aboutDialog.visible || skinsDialog.visible || equalizer.popupOpen || playlist.popupOpen || library.popupOpen || albumArt.popupOpen || saveDialog.visible || libraryFolderDialog.visible
         onOpenRequested: fileDialog.open()
         onAddRequested: addDialog.open()
         onOpenFolderRequested: { folderDialog.replace = true; folderDialog.open() }
@@ -341,6 +375,7 @@ Window {
                 top: menuBar.bottom
                 left: parent.left
                 right: parent.right
+                rightMargin: root.sideWidth
             }
             onOpenRequested: playerActions.open.trigger()
         }
@@ -362,6 +397,7 @@ Window {
                 top: player.bottom
                 left: parent.left
                 right: parent.right
+                rightMargin: root.sideWidth
             }
         }
 
@@ -386,6 +422,7 @@ Window {
             anchors {
                 left: parent.left
                 right: parent.right
+                rightMargin: root.sideWidth
             }
         }
 
@@ -413,6 +450,7 @@ Window {
             anchors {
                 left: parent.left
                 right: parent.right
+                rightMargin: root.sideWidth
             }
         }
 
@@ -437,6 +475,29 @@ Window {
             onAddFolderRequested: libraryFolderDialog.open()
             anchors {
                 left: parent.left
+                right: parent.right
+                rightMargin: root.sideWidth
+            }
+        }
+
+        // Beside the stack (the right-hand side of the window, from the menu bar down), or, detached, in a window of
+        // its own like the others: then it can be dragged and stretched.
+        AlbumArtModule {
+            id: albumArt
+            visible: !root.mini && Settings.albumArtVisible
+            side: !root.detachedLayout
+            shaded: Settings.albumArtShaded
+            onShadeToggled: Settings.albumArtShaded = !Settings.albumArtShaded
+            onCloseRequested: Settings.albumArtVisible = false
+            free: root.detachedLayout
+            onMoveStarted: if (root.detachedLayout) root.startMove("albumart")
+            onMoveDelta: dy => { if (root.detachedLayout) root.continueMove(dy) }
+            onMoveFinished: if (root.detachedLayout) root.endMove()
+            height: visible ? implicitHeight : 0
+            y: root.detachedLayout ? 0 : menuBar.y
+            anchors {
+                left: parent.left
+                leftMargin: root.detachedLayout ? 0 : parent.width - root.sideWidth
                 right: parent.right
             }
         }
@@ -482,6 +543,20 @@ Window {
         defaultPosition: root.stackedPosition("library")
         defaultWidth: root.width
         onCloseRequested: if (!root.quitting) Settings.libraryVisible = false
+    }
+
+    DetachedWindow {
+        id: albumArtWindow
+        moduleId: "albumart"
+        title: qsTr("PULSE — Album art")
+        module: albumArt
+        transientParent: root
+        shown: root.detachedLayout && !root.changingMode && Settings.albumArtVisible
+        // A rolled-up module is its strip: nothing to stretch.
+        stretchable: !Settings.albumArtShaded
+        defaultPosition: root.stackedPosition("albumart")
+        defaultWidth: root.width
+        onCloseRequested: if (!root.quitting) Settings.albumArtVisible = false
     }
 
     ShortcutsDialog {

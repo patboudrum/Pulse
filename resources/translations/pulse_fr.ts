@@ -21,6 +21,21 @@
     </message>
 </context>
 <context>
+    <name>AlbumArtModule</name>
+    <message>
+        <source>Album art</source>
+        <translation>Pochette</translation>
+    </message>
+    <message>
+        <source>No cover found</source>
+        <translation>Aucune pochette trouvée</translation>
+    </message>
+    <message>
+        <source>No track loaded</source>
+        <translation>Aucun morceau chargé</translation>
+    </message>
+</context>
+<context>
     <name>DigitalClock</name>
     <message>
         <source>Time remaining</source>
@@ -584,6 +599,10 @@
         <translation>PULSE — Bibliothèque</translation>
     </message>
     <message>
+        <source>PULSE — Album art</source>
+        <translation>PULSE — Pochette</translation>
+    </message>
+    <message>
         <source>Open audio files</source>
         <translation>Ouvrir des fichiers audio</translation>
     </message>
@@ -776,6 +795,10 @@
         <translation>Bibliothèque</translation>
     </message>
     <message>
+        <source>Album art</source>
+        <translation>Pochette</translation>
+    </message>
+    <message>
         <source>Roll up the equalizer</source>
         <translation>Enrouler l’égaliseur</translation>
     </message>
@@ -786,6 +809,10 @@
     <message>
         <source>Roll up the library</source>
         <translation>Enrouler la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Roll up the album art</source>
+        <translation>Enrouler la pochette</translation>
     </message>
     <message>
         <source>Mini player</source>
@@ -1004,6 +1031,10 @@
     <message>
         <source>Library</source>
         <translation>Bibliothèque</translation>
+    </message>
+    <message>
+        <source>Album art</source>
+        <translation>Pochette</translation>
     </message>
     <message>
         <source>Shuffle</source>

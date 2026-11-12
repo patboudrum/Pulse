@@ -7,6 +7,8 @@ qt_add_executable(pulse main.cpp)
 set(PULSE_QML_FILES
     Main.qml
     AboutDialog.qml
+    AlbumArtModule.qml
+    CoverImage.qml
     DetachedWindow.qml
     DigitalClock.qml
     EqualizerModule.qml
@@ -62,6 +64,7 @@ qt_add_translations(pulse
 # Static QML modules "Pulse.Ui" and "Pulse.Settings": link both the backing library and its plugin.
 target_link_libraries(pulse PRIVATE
     pulse::core
+    pulse::cover
     pulse::playlist
     pulse::settings
     pulse_settingsplugin

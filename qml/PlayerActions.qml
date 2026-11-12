@@ -18,7 +18,7 @@ Item {
     readonly property real seekStep: 5       // seconds
     readonly property real volumeStep: 0.05  // knob position
     readonly property bool hasTracks: PlayerController.hasMedia || PlayerController.queueLength > 0
-    // The modules (equalizer, playlist, library) exist in the stacked window and in their own windows (detached): the
+    // The modules (equalizer, playlist, library, album art) exist in the stacked window and in their own windows (detached): the
     // mini-player has none.
     readonly property bool stacked: Settings.layoutMode !== "mini"
     // The layout the mini-player goes back to: the last one that was not the mini-player.
@@ -71,9 +71,11 @@ Item {
     property alias equalizer: equalizerAction
     property alias playlist: playlistAction
     property alias library: libraryAction
+    property alias albumArt: albumArtAction
     property alias shadeEqualizer: shadeEqualizerAction
     property alias shadePlaylist: shadePlaylistAction
     property alias shadeLibrary: shadeLibraryAction
+    property alias shadeAlbumArt: shadeAlbumArtAction
     property alias miniPlayer: miniPlayerAction
     property alias detached: detachedAction
     property alias minimize: minimizeAction
@@ -260,6 +262,15 @@ Item {
         enabled: root.stacked
         onToggled: Settings.libraryVisible = checked
     }
+    PulseAction {
+        id: albumArtAction
+        text: qsTr("Album art")
+        shortcut: "Alt+A"
+        checkable: true
+        checked: Settings.albumArtVisible
+        enabled: root.stacked
+        onToggled: Settings.albumArtVisible = checked
+    }
     // "Shade" = roll the module up to its header strip. Nothing to roll up while the module is hidden.
     PulseAction {
         id: shadeEqualizerAction
@@ -284,6 +295,14 @@ Item {
         checked: Settings.libraryShaded
         enabled: root.stacked && Settings.libraryVisible
         onToggled: Settings.libraryShaded = checked
+    }
+    PulseAction {
+        id: shadeAlbumArtAction
+        text: qsTr("Roll up the album art")
+        checkable: true
+        checked: Settings.albumArtShaded
+        enabled: root.stacked && Settings.albumArtVisible
+        onToggled: Settings.albumArtShaded = checked
     }
     // The player as a strip, and back. `Main.qml` changes the window when `Settings.layoutMode` changes.
     PulseAction {

@@ -328,6 +328,7 @@ Item {
                 id: row
                 required property int index
                 required property string title
+                required property string path
                 required property real duration
                 required property bool selected
                 required property bool current
@@ -384,9 +385,20 @@ Item {
                     font.family: Theme.fontFamilyDigital
                     font.pixelSize: 11
                 }
-                Text {
+                CoverImage {
+                    id: thumb
                     anchors {
                         left: number.right
+                        leftMargin: 8
+                        verticalCenter: parent.verticalCenter
+                    }
+                    width: 18
+                    height: 18
+                    path: row.path
+                }
+                Text {
+                    anchors {
+                        left: thumb.right
                         leftMargin: 8
                         right: time.left
                         rightMargin: 10

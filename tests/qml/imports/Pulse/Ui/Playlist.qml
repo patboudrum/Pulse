@@ -18,7 +18,7 @@ ListModel {
     function fill(n) {
         clear()
         for (let i = 0; i < n; ++i)
-            append({ title: "Track " + (i + 1), duration: 60 + i, selected: false, current: i === 0 })
+            append({ title: "Track " + (i + 1), path: "/home/me/Music/track" + (i + 1) + ".mp3", duration: 60 + i, selected: false, current: i === 0 })
         selectedCount = 0
         currentRow = n > 0 ? 0 : -1
     }

@@ -10,6 +10,8 @@ QtObject {
     property bool playlistShaded: false
     property bool libraryVisible: false
     property bool libraryShaded: false
+    property bool albumArtVisible: false
+    property bool albumArtShaded: false
     property string layoutMode: "stacked"
-    property var moduleOrder: ["equalizer", "playlist", "library"]
+    property var moduleOrder: ["equalizer", "playlist", "library", "albumart"]
 }

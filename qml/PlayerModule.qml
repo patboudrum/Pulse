@@ -463,7 +463,7 @@ Item {
             x: root.buttonsStacked ? Math.round((parent.width - width) / 2) : parent.width - width
             y: root.buttonsStacked ? transport.implicitHeight + 2 : 0
 
-            // Show / hide the playlist, the equaliser and the library (the header strip of each has the same close button).
+            // Show / hide the playlist, the equaliser, the library and the album art (the header strip of each has the same close button).
             IconButton {
                 iconName: "list-music"
                 accessibleName: qsTr("Playlist")
@@ -488,6 +488,15 @@ Item {
                 checkable: true
                 active: Settings.libraryVisible
                 onClicked: Settings.libraryVisible = !Settings.libraryVisible
+            }
+
+            IconButton {
+                iconName: "image"
+                accessibleName: qsTr("Album art")
+                shortcutText: root.actions.albumArt.shortcutText
+                checkable: true
+                active: Settings.albumArtVisible
+                onClicked: Settings.albumArtVisible = !Settings.albumArtVisible
             }
 
             IconButton {

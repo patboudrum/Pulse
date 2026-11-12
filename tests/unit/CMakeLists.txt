@@ -40,6 +40,8 @@ pulse_add_test(test_spectrumprovider test_spectrumprovider.cpp LIBS pulse::ui pu
 pulse_add_test(test_spectrumview test_spectrumview.cpp LIBS pulse::ui Qt6::Quick)
 pulse_add_test(test_decoders test_decoders.cpp LIBS pulse::audio)
 pulse_add_test(test_metadata test_metadata.cpp LIBS pulse::metadata)
+pulse_add_test(test_cover test_cover.cpp LIBS pulse::cover pulse::metadata pulse::taglib)
+pulse_add_test(test_coverprovider test_coverprovider.cpp LIBS pulse::ui pulse::cover Qt6::Quick)
 pulse_add_test(test_playqueue test_playqueue.cpp LIBS pulse::playback)
 pulse_add_test(test_playercontroller test_playercontroller.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)
 pulse_add_test(test_playlistmodel test_playlistmodel.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)

@@ -1,6 +1,9 @@
 # pulse_metadata: reads tags and technical properties of audio files (TagLib). Qt-free, independent of
 # the audio engine; the library scanner (step 8) and the cover/lyrics modules (step 9) build on it.
+# EmbeddedCover (9.1) pulls the picture out of the tags.
 add_library(pulse_metadata STATIC
+    EmbeddedCover.cpp
+    EmbeddedCover.h
     TagReader.cpp
     TagReader.h
 )

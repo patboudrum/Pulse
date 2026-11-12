@@ -34,6 +34,19 @@ TestCase {
     // The centre of row @p row, in the list's coordinates (scrolled to the top).
     function rowY(row) { return row * rowH + rowH / 2 }
 
+    function test_rowsAskForTheirCover() {
+        Covers.requested = []
+        Playlist.fill(12) // new rows: each asks for its own file's cover
+        tryVerify(function () { return Covers.requested.indexOf("/home/me/Music/track1.mp3") >= 0 })
+        verify(Covers.requested.indexOf("/home/me/Music/track2.mp3") >= 0)
+        // Only the rows that are drawn (and a few around them) ask: a long list does not ask for every cover.
+        Covers.requested = []
+        Playlist.fill(500)
+        tryVerify(function () { return Covers.requested.length > 0 })
+        verify(Covers.requested.length < 60)
+        verify(Covers.requested.indexOf("/home/me/Music/track500.mp3") < 0)
+    }
+
     function test_formatsDurations() {
         compare(module.formatDuration(-1), "")
         compare(module.formatDuration(0), "0:00")

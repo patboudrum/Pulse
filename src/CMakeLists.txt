@@ -1,6 +1,7 @@
 add_subdirectory(core)
 add_subdirectory(audio)
 add_subdirectory(metadata)
+add_subdirectory(cover)
 add_subdirectory(playback)
 add_subdirectory(playlist)
 add_subdirectory(library)

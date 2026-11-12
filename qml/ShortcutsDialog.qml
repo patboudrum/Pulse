@@ -14,7 +14,7 @@ PulseDialog {
         { title: qsTr("Playback"), items: [actions.play, actions.pause, actions.stop, actions.previous, actions.next,
                                          actions.seekBack, actions.seekForward, actions.shuffle, actions.repeat] },
         { title: qsTr("Sound"), items: [actions.volumeUp, actions.volumeDown, actions.mute] },
-        { title: qsTr("General"), items: [actions.open, actions.add, actions.openFolder, actions.addFolder, actions.savePlaylist, actions.remainingTime, actions.equalizer, actions.playlist, actions.library,
+        { title: qsTr("General"), items: [actions.open, actions.add, actions.openFolder, actions.addFolder, actions.savePlaylist, actions.remainingTime, actions.equalizer, actions.playlist, actions.library, actions.albumArt,
                                           actions.miniPlayer, actions.minimize, actions.toggleMaximize, actions.shortcuts, actions.quit] }
     ]
 

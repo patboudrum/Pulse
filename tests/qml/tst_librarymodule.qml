@@ -43,6 +43,20 @@ TestCase {
     // The centre of row @p row of the track table, in the table's coordinates (scrolled to the top).
     function rowY(row) { return row * rowH + rowH / 2 }
 
+    function test_tracksAskForTheirCoverExceptTheMissingFiles() {
+        Covers.requested = []
+        Library.fill(12) // new rows: each asks for its own file's cover
+        tryVerify(function () { return Covers.requested.indexOf("/home/me/Music/album/track1.mp3") >= 0 })
+        const row = module.list.itemAtIndex(0)
+        verify(row.cover.visible)
+        compare(row.cover.path, "/home/me/Music/album/track1.mp3")
+
+        // A file that is gone has no cover to look for: nothing is asked for, and the title takes the room.
+        Library.view = "missing"
+        verify(!row.cover.visible)
+        compare(row.cover.path, "")
+    }
+
     function test_formatsDurationsAndNames() {
         compare(module.formatDuration(0), "")
         compare(module.formatDuration(-3), "")
