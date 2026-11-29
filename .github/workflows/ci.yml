@@ -134,14 +134,17 @@ jobs:
             # Publish the failing tests (names) and the details of their failures as annotations.
             names=$(grep -E "^\s+[0-9]+ - " test.log | tr -d '\r' | sort -u | tr '\n' ';' | sed 's/%/%25/g')
             echo "::error title=Failing tests::$names"
-            # Each failing test run directly: its exit code (e.g. 3221225781 = 0xC0000135, a missing DLL;
-            # 3221225477 = 0xC0000005, a crash) and the end of its output, one annotation per test.
+            # Each failing test run directly, its results written to a file (QtTest's console output is
+            # empty on the Windows runner). The exit code of a QtTest executable is its number of failed
+            # test functions; 3221225781 (0xC0000135) would be a missing DLL, 3221225477 a crash.
             for t in $(grep -E "^\s+[0-9]+ - " test.log | tr -d '\r' | sed -E 's/^\s+[0-9]+ - ([^ ]+) .*/\1/' | sort -u); do
               exe=$(find build/ci -name "$t.exe" -o -name "$t" -type f | head -1)
+              dir=$(dirname "$exe")
+              rm -f "$dir/results.txt"
               code=0
-              out=$(cd "$(dirname "$exe")" && QT_QPA_PLATFORM=offscreen "./$(basename "$exe")" 2>&1) || code=$?
-              out=$(printf 'exit code %s%s\n%s' "$code" "" "$out" | tr -d '\r' | grep -vE '^\s*$' | cut -c1-240 | tail -25 \
-                | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              (cd "$dir" && QT_QPA_PLATFORM=offscreen "./$(basename "$exe")" -o results.txt,txt >/dev/null 2>&1) || code=$?
+              out=$( { echo "exit code $code"; grep -E -A4 "^FAIL!" "$dir/results.txt" 2>/dev/null | cut -c1-240 | head -45; } \
+                | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
               echo "::error title=Test $t::$out"
             done
             exit "$status"
