@@ -143,8 +143,10 @@ jobs:
               rm -f "$dir/results.txt"
               code=0
               (cd "$dir" && QT_QPA_PLATFORM=offscreen "./$(basename "$exe")" -o results.txt,txt >/dev/null 2>&1) || code=$?
-              out=$( { echo "exit code $code"; grep -E -A4 "^FAIL!" "$dir/results.txt" 2>/dev/null | cut -c1-240 | head -45; } \
-                | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+              # (GitHub runs bash with -e and pipefail: every pipeline that may find nothing ends in `|| true`)
+              out=$( { echo "exit code $code"; { grep -E -A4 "^FAIL!" "$dir/results.txt" || tail -15 "$dir/results.txt"; } 2>/dev/null \
+                | cut -c1-240 | head -45 || true; } \
+                | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}') || true
               echo "::error title=Test $t::$out"
             done
             exit "$status"
