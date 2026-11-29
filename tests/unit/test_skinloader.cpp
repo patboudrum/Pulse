@@ -68,7 +68,7 @@ QByteArray manifest(const QByteArray& extra = {}) {
     const QByteArray tokens = extra.contains("\"tokens\"") ? "" : R"(, "tokens": {})";
     return R"({"schemaVersion": 1, "name": "Mine", "author": "Me", "version": "1.0.0",
                "license": "MIT")" +
-           tokens + (extra.isEmpty() ? "" : "," + extra) + "}";
+           tokens + (extra.isEmpty() ? QByteArray() : "," + extra) + "}";
 }
 
 const QByteArray kFullManifest = manifest(R"(
