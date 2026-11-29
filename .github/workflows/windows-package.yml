@@ -167,10 +167,11 @@ jobs:
           if ($p.HasExited) {
             $code = $p.ExitCode
             Get-Content smoke/stderr.txt -ErrorAction SilentlyContinue | Select-Object -Last 60
-            $lines = Get-Content smoke/stderr.txt -ErrorAction SilentlyContinue |
-                     Where-Object { $_ -match "module|import|plugin|not installed|error|failed|cannot|qrc:" -and $_ -notmatch "^QQmlImportDatabase::addImportPath|trace" } |
-                     Select-Object -First 8
-            foreach ($l in $lines) { Write-Output "::error title=Smoke test log::$($l.Substring(0, [Math]::Min($l.Length, 500)))" }
+            $log = Get-Content smoke/stderr.txt -ErrorAction SilentlyContinue |
+                   Where-Object { $_ -notmatch "addImportPath|addLibraryImport|locateLocalQmldir|^\s*$" } |
+                   Select-Object -Last 40
+            $msg = ($log -join "`n") -replace "%", "%25" -replace "`r", "" -replace "`n", "%0A"
+            Write-Output "::error title=Smoke test log::$msg"
             Write-Output "::error title=Smoke test::pulse.exe exited by itself with code $code"
             exit 1
           }
