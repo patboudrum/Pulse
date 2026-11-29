@@ -53,8 +53,10 @@ jobs:
           mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
 
+      # Warnings are not errors here: this workflow must deliver a build to test; the CI workflow is the
+      # strict one (tests and warnings as errors).
       - name: Configure (Release, tests off - the CI workflow runs them)
-        run: cmake --preset ci -DPULSE_BUILD_TESTS=OFF
+        run: cmake --preset ci -DPULSE_BUILD_TESTS=OFF -DPULSE_WARNINGS_AS_ERRORS=OFF
 
       - name: Build
         run: cmake --build --preset ci
