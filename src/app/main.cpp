@@ -22,6 +22,7 @@
 #include "ui/SkinManager.h"
 #include "ui/SpectrumProvider.h"
 #include "ui/Theme.h"
+#include "ui/TrayController.h"
 #include "ui/WaveformController.h"
 #include "ui/WindowGroup.h"
 #include "ui/WindowMemory.h"
@@ -191,6 +192,23 @@ int main(int argc, char* argv[]) {
                          std::copy(bands.begin(), bands.end(), state.bandsDb.begin());
                          settings.setEqualizer(state);
                      });
+
+    // The notification-area icon's rules (QML singleton `Tray`; `Main.qml` shows the icon): whether
+    // the windows are hidden into it and whether closing the window hides or quits. It follows the
+    // two preferences; whether the desktop has a notification area is told by the icon itself.
+    // When the session is ending a close is a close (a refused one would stop the logout).
+    pulse::ui::TrayController tray(nullptr);
+    tray.setIconWanted(settings.trayIcon());
+    tray.setCloseToTray(settings.closeToTray());
+    QObject::connect(&settings, &pulse::settings::Settings::trayIconChanged, &tray,
+                     [&settings, &tray] { tray.setIconWanted(settings.trayIcon()); });
+    QObject::connect(&settings, &pulse::settings::Settings::closeToTrayChanged, &tray,
+                     [&settings, &tray] { tray.setCloseToTray(settings.closeToTray()); });
+#ifndef QT_NO_SESSIONMANAGER
+    QObject::connect(
+        &app, &QGuiApplication::commitDataRequest, &tray, [&tray] { tray.setSessionEnding(); },
+        Qt::DirectConnection);
+#endif
 
     // Where the window was left (QML singleton `WindowMemory`; `Main.qml` gives it the window).
     pulse::ui::WindowMemory windowMemory(settings);

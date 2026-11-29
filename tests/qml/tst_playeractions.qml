@@ -173,6 +173,24 @@ TestCase {
         compare(Settings.onlineCovers, false)
         compare(asked, [])
     }
+    // Phase 10.1: the icon and "closing keeps PULSE in the icon" are two plain options; the second needs the icon.
+    function test_trayOptionsAreToggledFromTheOptionsMenu() {
+        Settings.trayIcon = true
+        Settings.closeToTray = false
+        compare(menuBar.trayIconItem.marked, true)
+        compare(menuBar.closeToTrayItem.marked, false)
+        compare(menuBar.closeToTrayItem.enabled, true)
+        menuBar.closeToTrayItem.triggered()
+        compare(Settings.closeToTray, true)
+        compare(menuBar.closeToTrayItem.marked, true)
+        menuBar.trayIconItem.triggered()
+        compare(Settings.trayIcon, false)
+        compare(menuBar.trayIconItem.marked, false)
+        compare(menuBar.closeToTrayItem.enabled, false) // no icon: nothing to close into
+        menuBar.trayIconItem.triggered()
+        compare(Settings.trayIcon, true)
+        Settings.closeToTray = false
+    }
     function test_shortcutLabels() {
         compare(actions.play.shortcutText, "X")
         compare(actions.seekForward.shortcutText, "→")

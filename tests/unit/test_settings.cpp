@@ -31,6 +31,7 @@ private slots:
     void shadedModulesArePersisted();
     void libraryModuleIsHiddenByDefaultAndRemembered();
     void libraryWatchingIsOnByDefaultAndRemembered();
+    void trayOptionsAreRemembered();
     void onlineLookupIsOffByDefaultAndRemembered();
     void albumArtModuleIsHiddenByDefaultAndRemembered();
     void lyricsModuleIsHiddenByDefaultAndRemembered();
@@ -511,6 +512,36 @@ void TestSettings::libraryWatchingIsOnByDefaultAndRemembered() {
     writeFile(other.filePath(QStringLiteral("pulse.ini")), "[library]\nwatch=perhaps\n");
     Settings broken(pathIn(other));
     QVERIFY(broken.libraryWatch()); // rubbish reads as the default
+}
+
+void TestSettings::trayOptionsAreRemembered() {
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QVERIFY(settings.trayIcon());     // the icon is there by default…
+        QVERIFY(!settings.closeToTray()); // …but closing the window still quits
+        QSignalSpy icon(&settings, &Settings::trayIconChanged);
+        QSignalSpy close(&settings, &Settings::closeToTrayChanged);
+        settings.setTrayIcon(true); // no change: no signal
+        settings.setCloseToTray(false);
+        QCOMPARE(icon.count(), 0);
+        QCOMPARE(close.count(), 0);
+        settings.setTrayIcon(false);
+        settings.setCloseToTray(true);
+        QCOMPARE(icon.count(), 1);
+        QCOMPARE(close.count(), 1);
+    }
+    Settings reloaded(pathIn(dir));
+    QVERIFY(!reloaded.trayIcon());
+    QVERIFY(reloaded.closeToTray());
+
+    // Rubbish reads as the defaults (a value that is not a plain true / false).
+    QTemporaryDir other;
+    writeFile(other.filePath(QStringLiteral("pulse.ini")),
+              "[tray]\nicon=perhaps\ncloseToTray=1x\n");
+    Settings broken(pathIn(other));
+    QVERIFY(broken.trayIcon());
+    QVERIFY(!broken.closeToTray());
 }
 
 void TestSettings::onlineLookupIsOffByDefaultAndRemembered() {

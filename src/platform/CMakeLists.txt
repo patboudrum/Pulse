@@ -19,6 +19,11 @@ if(WIN32)
     target_compile_definitions(pulse_platform PRIVATE PULSE_PLATFORM_DWM)
     target_link_libraries(pulse_platform PRIVATE dwmapi)
 elseif(UNIX AND NOT APPLE)
+    # The notification-area icon (StatusNotifierItem + dbusmenu) is served over Qt D-Bus (ADR-0045).
+    find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
+    target_sources(pulse_platform PRIVATE linux/StatusNotifierItem.cpp linux/StatusNotifierItem.h)
+    target_compile_definitions(pulse_platform PUBLIC PULSE_PLATFORM_STATUSNOTIFIER)
+    target_link_libraries(pulse_platform PUBLIC Qt6::DBus)
     # KWin blur needs KF6 KWindowSystem (kf6-kwindowsystem-devel on Fedora). Optional: without it the
     # application still works and uses the opaque fallback look.
     find_package(KF6WindowSystem QUIET)

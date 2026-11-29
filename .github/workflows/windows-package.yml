@@ -145,6 +145,12 @@ jobs:
                     Where-Object { $_.FullName -match '[\\/]Controls[\\/]Basic[\\/]qmldir$' })) {
             $missing += "QtQuick/Controls/Basic (qmldir)"
           }
+          # The notification-area icon (TrayBackendWindows.qml) uses Qt Labs Platform: windeployqt must have
+          # found its import in the QML files and deployed the module.
+          if (-not (Get-ChildItem $stage -Recurse -File -Filter qmldir |
+                    Where-Object { $_.FullName -match '[\\/]labs[\\/]platform[\\/]qmldir$' })) {
+            $missing += "Qt/labs/platform (qmldir)"
+          }
           if ($missing) {
             Write-Output "::error title=Package incomplete::Missing from the package: $($missing -join ', ')"
             throw "Missing from the package: $($missing -join ', ')"

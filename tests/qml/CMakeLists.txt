@@ -10,7 +10,7 @@ endif()
 # The component under test is copied next to the test (QML finds siblings by directory, as in the app).
 configure_file("${PROJECT_SOURCE_DIR}/qml/PulseSlider.qml" "${CMAKE_CURRENT_BINARY_DIR}/PulseSlider.qml" COPYONLY)
 foreach(qml_file PlayerActions PlayerMenuBar PulseAction PulseMenu PulseMenuBarItem PulseMenuItem PulseMenuSeparator
-        EqualizerModule PlaylistModule LibraryModule LibraryPane AlbumArtModule LyricsModule BigClockModule WaveformModule OnlineConsentDialog CoverImage ModuleHeader ModuleDock DetachedWindow GlassPanel ResizeHandles PulseTextButton PulseToolTip PulseDialog SkinsDialog IconButton Icon)
+        EqualizerModule PlaylistModule LibraryModule LibraryPane AlbumArtModule LyricsModule BigClockModule WaveformModule TrayIcon OnlineConsentDialog CoverImage ModuleHeader ModuleDock DetachedWindow GlassPanel ResizeHandles PulseTextButton PulseToolTip PulseDialog SkinsDialog IconButton Icon)
     configure_file("${PROJECT_SOURCE_DIR}/qml/${qml_file}.qml" "${CMAKE_CURRENT_BINARY_DIR}/${qml_file}.qml" COPYONLY)
 endforeach()
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tst_pulseslider.qml" "${CMAKE_CURRENT_BINARY_DIR}/tst_pulseslider.qml" COPYONLY)
@@ -90,6 +90,27 @@ add_test(NAME test_qml_lyricsmodule
             -input "${CMAKE_CURRENT_BINARY_DIR}/tst_lyricsmodule.qml"
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 set_tests_properties(test_qml_lyricsmodule PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tst_trayicon.qml" "${CMAKE_CURRENT_BINARY_DIR}/tst_trayicon.qml" COPYONLY)
+add_test(NAME test_qml_trayicon
+    COMMAND "${PULSE_QMLTESTRUNNER}" -import "${CMAKE_CURRENT_SOURCE_DIR}/imports"
+            -input "${CMAKE_CURRENT_BINARY_DIR}/tst_trayicon.qml"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(test_qml_trayicon PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# The Windows tray backend uses Qt Labs Platform: tested wherever that exists.
+find_package(Qt6 6.8 QUIET COMPONENTS LabsPlatform)
+if(Qt6LabsPlatform_FOUND)
+    configure_file("${PROJECT_SOURCE_DIR}/qml/TrayBackendWindows.qml" "${CMAKE_CURRENT_BINARY_DIR}/TrayBackendWindows.qml" COPYONLY)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tst_traybackendwindows.qml" "${CMAKE_CURRENT_BINARY_DIR}/tst_traybackendwindows.qml" COPYONLY)
+    add_test(NAME test_qml_traybackendwindows
+        COMMAND "${PULSE_QMLTESTRUNNER}" -import "${CMAKE_CURRENT_SOURCE_DIR}/imports"
+                -input "${CMAKE_CURRENT_BINARY_DIR}/tst_traybackendwindows.qml"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    set_tests_properties(test_qml_traybackendwindows PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+else()
+    message(STATUS "Qt Labs Platform not found: the Windows tray backend test is skipped")
+endif()
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tst_onlineconsentdialog.qml" "${CMAKE_CURRENT_BINARY_DIR}/tst_onlineconsentdialog.qml" COPYONLY)
 add_test(NAME test_qml_onlineconsentdialog

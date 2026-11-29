@@ -19,6 +19,7 @@ pulse_add_test(test_skinmanifest test_skinmanifest.cpp LIBS pulse::skins)
 pulse_add_test(test_zip test_zip.cpp LIBS pulse::skins ZLIB::ZLIB)
 pulse_add_test(test_skinloader test_skinloader.cpp LIBS pulse::skins ZLIB::ZLIB)
 pulse_add_test(test_theme test_theme.cpp LIBS pulse::ui)
+pulse_add_test(test_traycontroller test_traycontroller.cpp LIBS pulse::ui)
 pulse_add_test(test_skinmanager test_skinmanager.cpp LIBS pulse::ui Qt6::Quick)
 pulse_add_test(test_displayformat test_displayformat.cpp LIBS pulse::ui)
 pulse_add_test(test_fonts test_fonts.cpp LIBS pulse::ui)
@@ -63,3 +64,8 @@ pulse_add_test(test_librarycontroller test_librarycontroller.cpp LIBS pulse::ui 
 pulse_add_test(test_libraryload test_libraryload.cpp LIBS pulse::ui pulse::library pulse::audio pulse::metadata pulse::playback pulse::playlist)
 set_tests_properties(test_libraryload PROPERTIES LABELS load TIMEOUT 900)
 pulse_add_test(test_playlistpersistence test_playlistpersistence.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)
+
+# The notification-area icon of Linux desktops (StatusNotifierItem + dbusmenu) is tested on a private session bus.
+if(UNIX AND NOT APPLE)
+    pulse_add_test(test_statusnotifieritem test_statusnotifieritem.cpp LIBS pulse::platform Qt6::DBus)
+endif()

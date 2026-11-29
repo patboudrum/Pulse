@@ -22,6 +22,8 @@ MenuBar {
     // For the tests.
     property alias onlineLyricsItem: onlineLyricsItem
     property alias onlineCoversItem: onlineCoversItem
+    property alias trayIconItem: trayIconItem
+    property alias closeToTrayItem: closeToTrayItem
 
     implicitHeight: 26
     padding: 0
@@ -113,6 +115,26 @@ MenuBar {
             text: qsTr("Watch library folders")
             marked: Settings.libraryWatch
             onTriggered: Settings.libraryWatch = !Settings.libraryWatch
+        }
+
+        // The icon in the notification area (tray) and what closing the window does. The second only counts while the
+        // icon is there (and the desktop has a notification area): otherwise the close button quits.
+        PulseMenu {
+            title: qsTr("Notification area")
+
+            PulseMenuItem {
+                id: trayIconItem
+                text: qsTr("Show the icon")
+                marked: Settings.trayIcon
+                onTriggered: Settings.trayIcon = !Settings.trayIcon
+            }
+            PulseMenuItem {
+                id: closeToTrayItem
+                text: qsTr("Closing the window keeps PULSE in the icon")
+                marked: Settings.closeToTray
+                enabled: Settings.trayIcon
+                onTriggered: Settings.closeToTray = !Settings.closeToTray
+            }
         }
 
         // What may be looked up on the Internet. Both are off until the user says yes (a dialog says what is sent);

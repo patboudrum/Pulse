@@ -24,6 +24,11 @@ foreach(icon_file IN LISTS PULSE_ICON_FILES)
     list(APPEND PULSE_ICON_RESOURCES "${icon_file}")
 endforeach()
 
+# The application icon (the notification-area icon, later the window / package icon): embedded as
+# ":/qt/qml/Pulse/Ui/icons/app/pulse.png". Redrawn by resources/icons/app/make_icon.py.
+set_source_files_properties("${PROJECT_SOURCE_DIR}/resources/icons/app/pulse.png" PROPERTIES QT_RESOURCE_ALIAS "icons/app/pulse.png")
+list(APPEND PULSE_ICON_RESOURCES "${PROJECT_SOURCE_DIR}/resources/icons/app/pulse.png")
+
 # Bundled fonts (Inter, JetBrains Mono; SIL OFL 1.1): embedded as ":/qt/qml/Pulse/Ui/fonts/<family>/<file>" and
 # registered at start-up by registerBundledFonts().
 file(GLOB_RECURSE PULSE_FONT_FILES CONFIGURE_DEPENDS
@@ -76,8 +81,12 @@ qt_add_qml_module(pulse_ui
         SpectrumProvider.h
         SpectrumView.cpp
         SpectrumView.h
+        SystemTray.cpp
+        SystemTray.h
         Theme.cpp
         Theme.h
+        TrayController.cpp
+        TrayController.h
         WaveformController.cpp
         WaveformController.h
         WaveformView.cpp

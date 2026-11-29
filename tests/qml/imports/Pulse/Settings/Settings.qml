@@ -18,6 +18,8 @@ QtObject {
     property bool bigClockShaded: false
     property bool waveformVisible: false
     property bool waveformShaded: false
+    property bool trayIcon: true
+    property bool closeToTray: false
     property bool onlineLyrics: false
     property bool onlineCovers: false
     property string layoutMode: "stacked"

@@ -1051,6 +1051,18 @@
         <translation>Surveiller les dossiers de la bibliothèque</translation>
     </message>
     <message>
+        <source>Notification area</source>
+        <translation>Zone de notification</translation>
+    </message>
+    <message>
+        <source>Show the icon</source>
+        <translation>Afficher l’icône</translation>
+    </message>
+    <message>
+        <source>Closing the window keeps PULSE in the icon</source>
+        <translation>Fermer la fenêtre garde PULSE dans l’icône</translation>
+    </message>
+    <message>
         <source>Online lookup</source>
         <translation>Recherche en ligne</translation>
     </message>
@@ -1441,6 +1453,37 @@
     <message>
         <source>Close</source>
         <translation>Fermer</translation>
+    </message>
+</context>
+<context>
+    <name>TrayIcon</name>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Lecture</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation>Précédent</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Suivant</translation>
+    </message>
+    <message>
+        <source>Show PULSE</source>
+        <translation>Afficher PULSE</translation>
+    </message>
+    <message>
+        <source>Hide PULSE</source>
+        <translation>Masquer PULSE</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Quitter</translation>
     </message>
 </context>
 <context>

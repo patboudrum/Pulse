@@ -130,6 +130,14 @@ class Settings : public QObject {
     /// The watched folders are followed while PULSE runs: a file that appears, goes or is moved
     /// is picked up by the library without a manual rescan. On by default.
     Q_PROPERTY(bool libraryWatch READ libraryWatch WRITE setLibraryWatch NOTIFY libraryWatchChanged)
+    /// PULSE has an icon in the notification area (tray / StatusNotifierItem) with a small menu:
+    /// play / pause, previous, next, show / hide, quit. On by default; it only exists where the
+    /// desktop has a notification area (ADR-0045).
+    Q_PROPERTY(bool trayIcon READ trayIcon WRITE setTrayIcon NOTIFY trayIconChanged)
+    /// Closing the window hides it into the notification area and the music goes on, instead of
+    /// quitting. Only in force while the icon is there (`trayIcon` and a notification area):
+    /// without one the close button still quits. **Off by default** (ADR-0045).
+    Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray NOTIFY closeToTrayChanged)
     /// The lyrics of a track that has none of its own may be looked up online (LRCLIB): its title,
     /// artist, album and length are sent. **Off by default**; only the user turns it on, in
     /// Options ▸ Online lookup, after reading what is sent (ADR-0043).
@@ -245,6 +253,10 @@ public:
     void setLibraryShaded(bool shaded);
     [[nodiscard]] bool libraryWatch() const;
     void setLibraryWatch(bool watch);
+    [[nodiscard]] bool trayIcon() const;
+    void setTrayIcon(bool shown);
+    [[nodiscard]] bool closeToTray() const;
+    void setCloseToTray(bool close);
     [[nodiscard]] bool albumArtVisible() const;
     void setAlbumArtVisible(bool visible);
     [[nodiscard]] bool albumArtShaded() const;
@@ -302,6 +314,8 @@ signals:
     void libraryVisibleChanged();
     void libraryShadedChanged();
     void libraryWatchChanged();
+    void trayIconChanged();
+    void closeToTrayChanged();
     void onlineLyricsChanged();
     void onlineCoversChanged();
     void albumArtVisibleChanged();
@@ -343,6 +357,8 @@ private:
     bool m_libraryVisible = false;
     bool m_libraryShaded = false;
     bool m_libraryWatch = true;
+    bool m_trayIcon = true;
+    bool m_closeToTray = false;
     bool m_onlineLyrics = false;
     bool m_onlineCovers = false;
     bool m_albumArtVisible = false;

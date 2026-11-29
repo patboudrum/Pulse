@@ -42,8 +42,13 @@ set(PULSE_QML_FILES
     ShortcutsDialog.qml
     SkinsDialog.qml
     TitleBar.qml
+    TrayIcon.qml
     WaveformModule.qml
 )
+# The Windows notification-area icon uses Qt Labs Platform, which nothing else needs: its file is only built there.
+if(WIN32)
+    list(APPEND PULSE_QML_FILES TrayBackendWindows.qml)
+endif()
 set(PULSE_QML_PATHS "")
 foreach(qml_file IN LISTS PULSE_QML_FILES)
     set(qml_path "${PROJECT_SOURCE_DIR}/qml/${qml_file}")

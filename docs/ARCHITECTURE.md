@@ -351,6 +351,23 @@ Settings.bigClockVisible / bigClockShaded / waveformVisible / waveformShaded ─
 - `analyzeWaveform` is in `pulse_audio` (Qt-free) next to the decoders; `reduceToPeaks` is exported for the tests. The view's layout is a pure function (`layoutWaveformBars`), tested without a window; the on-screen test skips itself offscreen (no GPU), like the spectrum view's.
 - The picture is peaks, normalised: a quiet track is as tall as a loud one. Nothing is written to disk; the key of the memory cache is the path (`reload()` forgets it).
 
+### Notification-area icon (phase 10.1, ADR-0045)
+```
+Linux:   platform::StatusNotifierItem (Qt D-Bus only)  ─ org.kde.StatusNotifierItem  @ /StatusNotifierItem   (identity, tooltip, IconPixmap ×6, Activate / SecondaryActivate)
+                                                       ─ com.canonical.dbusmenu       @ /MenuBar              (GetLayout … Event; LayoutUpdated)
+                                                       ─ watches org.kde.StatusNotifierWatcher (+ IsStatusNotifierHostRegistered): available() ; registers when available && shown ; again if the watcher returns
+         ui::SystemTray (QML element: visible, tooltip, iconSource, items [{id, text, enabled, visible, separator}], available ; activated / middleClicked / itemTriggered(id))
+Windows: qml/TrayBackendWindows.qml (Qt Labs Platform SystemTrayIcon, loaded by a Loader only there) — the same properties
+QML:     TrayIcon.qml  (the menu, the tooltip, what a click does)  ─ Binding { Tray.available = backend.available }
+         Main.qml      visible: !Tray.windowHidden ; onClosing: if (!quitting && Tray.closeRequested()) refuse ; Connections { Tray.showRequested → raise / activate ; Tray.quitRequested → quitting = true; Qt.quit() }
+C++:     ui::TrayController  (QML singleton `Tray`)   iconWanted ← Settings.trayIcon · closeToTray ← Settings.closeToTray · available ← the backend
+           iconShown = iconWanted && available · hideOnClose = iconShown && closeToTray && !sessionEnding · windowHidden (only while iconShown)
+           icon gone ⇒ window shown again · quitOnLastWindowClosed off while hidden / hiding · commitDataRequest ⇒ a close is a close
+```
+- Why the icon is not Qt's: see ADR-0045 (the forced `xdgdesktopportal` platform theme makes no tray icon; the KDE theme's one needs `QApplication`). `StatusNotifierItem` is Qt-only (no KDE library) and knows nothing of QML; `SystemTray` is its only QML-facing user.
+- A module window that was hidden with the main one is hidden through its `shown` binding (`!Tray.windowHidden`): it goes through the same `onVisibleChanged` as hiding the module, and comes back where it was.
+- 10.2 (MPRIS2) will use the same Qt D-Bus; `TrayController` is the model for "a feature whose absence must never trap the user" (`available` is told by the backend, never assumed).
+
 ### Internationalisation (phase 1.3)
 
 - Source language is **English** (`qsTr("...")`); French is `resources/translations/pulse_fr.ts`, compiled by

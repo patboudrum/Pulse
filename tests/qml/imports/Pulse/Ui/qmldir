@@ -16,3 +16,5 @@ singleton OnlineCover 1.0 OnlineCover.qml
 singleton Waveform 1.0 Waveform.qml
 WaveformView 1.0 WaveformView.qml
 singleton DisplayFormat 1.0 DisplayFormat.qml
+singleton Tray 1.0 Tray.qml
+SystemTray 1.0 SystemTray.qml

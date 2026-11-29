@@ -22,7 +22,14 @@ Window {
     property bool changingMode: true
     // The application is going away: Qt closes every window then, which must not hide the modules.
     property bool quitting: false
-    onClosing: quitting = true
+    // With the notification-area icon and "close hides the window" (Options), the close is refused and the window goes
+    // into the icon instead (`Tray`); the music goes on. Quit (File ▸ Quit, the icon's menu) sets `quitting` first.
+    onClosing: close => {
+        if (!quitting && Tray.closeRequested())
+            close.accepted = false
+        else
+            quitting = true
+    }
 
     // The equaliser, the playlist, the library, the big clock and the waveform stack under the player (the album art and the lyrics sit beside them): the window is taller by their height
     // while they are shown, and by their strip alone while they are shaded (a module's own
@@ -70,7 +77,8 @@ Window {
     // Set by `applyLimits` (never bound to `modulesExtra`: Qt would raise the window to the new
     // minimum before our handler runs, and the handler would then add the difference a second time).
     minimumHeight: baseHeight
-    visible: true
+    // Hidden into the notification-area icon (`Tray`) or shown.
+    visible: !Tray.windowHidden
     title: "PULSE"
     // Fully transparent window: the GlassPanel paints the (rounded) background.
     color: "transparent"
@@ -603,7 +611,7 @@ Window {
         title: qsTr("PULSE — Equalizer")
         module: equalizer
         transientParent: root
-        shown: root.detachedLayout && !root.changingMode && Settings.equalizerVisible
+        shown: root.detachedLayout && !root.changingMode && !Tray.windowHidden && Settings.equalizerVisible
         defaultPosition: root.stackedPosition("equalizer")
         defaultWidth: root.width
         onCloseRequested: if (!root.quitting) Settings.equalizerVisible = false
@@ -615,7 +623,7 @@ Window {
         title: qsTr("PULSE — Playlist")
         module: playlist
         transientParent: root
-        shown: root.detachedLayout && !root.changingMode && Settings.playlistVisible
+        shown: root.detachedLayout && !root.changingMode && !Tray.windowHidden && Settings.playlistVisible
         // A rolled-up playlist is its strip: nothing to stretch.
         stretchable: !Settings.playlistShaded
         defaultPosition: root.stackedPosition("playlist")
@@ -629,7 +637,7 @@ Window {
         title: qsTr("PULSE — Library")
         module: library
         transientParent: root
-        shown: root.detachedLayout && !root.changingMode && Settings.libraryVisible
+        shown: root.detachedLayout && !root.changingMode && !Tray.windowHidden && Settings.libraryVisible
         // A rolled-up library is its strip: nothing to stretch.
         stretchable: !Settings.libraryShaded
         defaultPosition: root.stackedPosition("library")
@@ -643,7 +651,7 @@ Window {
         title: qsTr("PULSE — Lyrics")
         module: lyrics
         transientParent: root
-        shown: root.detachedLayout && !root.changingMode && Settings.lyricsVisible
+        shown: root.detachedLayout && !root.changingMode && !Tray.windowHidden && Settings.lyricsVisible
         // A rolled-up module is its strip: nothing to stretch.
         stretchable: !Settings.lyricsShaded
         defaultPosition: root.stackedPosition("lyrics")
@@ -657,7 +665,7 @@ Window {
         title: qsTr("PULSE — Album art")
         module: albumArt
         transientParent: root
-        shown: root.detachedLayout && !root.changingMode && Settings.albumArtVisible
+        shown: root.detachedLayout && !root.changingMode && !Tray.windowHidden && Settings.albumArtVisible
         // A rolled-up module is its strip: nothing to stretch.
         stretchable: !Settings.albumArtShaded
         defaultPosition: root.stackedPosition("albumart")
@@ -671,7 +679,7 @@ Window {
         title: qsTr("PULSE — Big clock")
         module: bigClock
         transientParent: root
-        shown: root.detachedLayout && !root.changingMode && Settings.bigClockVisible
+        shown: root.detachedLayout && !root.changingMode && !Tray.windowHidden && Settings.bigClockVisible
         defaultPosition: root.stackedPosition("bigclock")
         defaultWidth: root.width
         onCloseRequested: if (!root.quitting) Settings.bigClockVisible = false
@@ -683,10 +691,31 @@ Window {
         title: qsTr("PULSE — Waveform")
         module: waveform
         transientParent: root
-        shown: root.detachedLayout && !root.changingMode && Settings.waveformVisible
+        shown: root.detachedLayout && !root.changingMode && !Tray.windowHidden && Settings.waveformVisible
         defaultPosition: root.stackedPosition("waveform")
         defaultWidth: root.width
         onCloseRequested: if (!root.quitting) Settings.waveformVisible = false
+    }
+
+
+    // The notification-area icon and its menu.
+    TrayIcon {
+        id: trayIcon
+    }
+
+    // Brought back from the icon: in front, and given the keyboard (the compositor may refuse the focus).
+    Connections {
+        target: Tray
+        function onShowRequested() {
+            if (root.visibility === Window.Minimized)
+                root.showNormal()
+            root.raise()
+            root.requestActivate()
+        }
+        function onQuitRequested() {
+            root.quitting = true
+            Qt.quit()
+        }
     }
 
     ShortcutsDialog {

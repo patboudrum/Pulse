@@ -3,6 +3,9 @@ import QtQuick
 // Stand-in for the C++ PlayerController: the state the actions read, and a log of what they ask for.
 QtObject {
     enum Repeat { RepeatOff, RepeatAll, RepeatOne }
+    enum State { Stopped, Playing, Paused }
+
+    property int state: PlayerController.Stopped
 
     property bool hasMedia: true
     property string source: "/home/me/Music/queen/bohemian.flac"
