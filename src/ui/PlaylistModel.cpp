@@ -1,6 +1,7 @@
 #include "ui/PlaylistModel.h"
 
 #include "metadata/TagReader.h"
+#include "playlist/NaturalCollator.h"
 #include "ui/FsPath.h"
 #include "ui/PlayerController.h"
 
@@ -211,9 +212,7 @@ bool PlaylistModel::sortBy(SortKey key) {
     if (rows < 2) {
         return false;
     }
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    const QCollator collator = playlist::naturalCollator();
 
     std::vector<int> order(static_cast<std::size_t>(rows));
     std::iota(order.begin(), order.end(), 0);

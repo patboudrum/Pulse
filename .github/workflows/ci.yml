@@ -118,7 +118,7 @@ jobs:
           cmake --build --preset ci 2>&1 | tee build.log || status=$?
           if [ "$status" -ne 0 ]; then
             # Publish the compiler errors as annotations (readable on the run page and through the API).
-            grep -E "error C[0-9]+|error:|fatal error|undefined reference|LNK[0-9]+" build.log \
+            grep -E "(error|warning) C[0-9]+|error:|fatal error|undefined reference|LNK[0-9]+" build.log \
               | grep -v "^\[" | tr -d '\r' | cut -c1-600 | sed 's/%/%25/g' | head -10 \
               | while IFS= read -r line; do echo "::error title=Build error::$line"; done
             exit "$status"

@@ -4,6 +4,8 @@
 add_library(pulse_playlist STATIC
     MediaFiles.cpp
     MediaFiles.h
+    NaturalCollator.cpp
+    NaturalCollator.h
     PlaylistFile.cpp
     PlaylistFile.h
 )

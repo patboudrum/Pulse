@@ -1,5 +1,6 @@
 #include "playlist/MediaFiles.h"
 
+#include "playlist/NaturalCollator.h"
 #include "playlist/PlaylistFile.h"
 
 #include <QCollator>
@@ -35,10 +36,7 @@ namespace {
 /// Natural, case-insensitive order of file names ("2" < "10", "a" == "A" for the comparison).
 class NameOrder {
 public:
-    NameOrder() {
-        m_collator.setNumericMode(true);
-        m_collator.setCaseSensitivity(Qt::CaseInsensitive);
-    }
+    NameOrder() : m_collator(naturalCollator()) {}
     [[nodiscard]] bool operator()(const QFileInfo& a, const QFileInfo& b) const {
         const int order = m_collator.compare(a.fileName(), b.fileName());
         // Names that only differ by case keep a stable, total order.

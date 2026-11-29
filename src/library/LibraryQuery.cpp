@@ -1,5 +1,7 @@
 #include "library/LibraryQuery.h"
 
+#include "playlist/NaturalCollator.h"
+
 #include <QCollator>
 #include <QDebug>
 #include <QFileInfo>
@@ -28,10 +30,8 @@ const QString kGroupExpr = u"CASE WHEN album_artist <> '' THEN album_artist ELSE
 const QString kGroupNoCase = u"("_s + kGroupExpr + u") COLLATE NOCASE"_s;
 
 QCollator makeCollator() {
-    QCollator collator; // the user's locale
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
-    collator.setNumericMode(true); // "Track 2" before "Track 10"
-    return collator;
+    return playlist::naturalCollator(); // the user's locale, case-insensitive, "Track 2" before
+                                        // "Track 10"
 }
 
 /// `WHERE` clause (and its values) for the tracks @p filter selects. @p withArtist / @p withAlbum
