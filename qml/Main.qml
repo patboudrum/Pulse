@@ -24,7 +24,7 @@ Window {
     property bool quitting: false
     onClosing: quitting = true
 
-    // The equaliser, the playlist and the library stack under the player (the album art and the lyrics sit beside them): the window is taller by their height
+    // The equaliser, the playlist, the library, the big clock and the waveform stack under the player (the album art and the lyrics sit beside them): the window is taller by their height
     // while they are shown, and by their strip alone while they are shaded (a module's own
     // `implicitHeight` already says which). The window's size and place are remembered by
     // `WindowMemory`, one placement for each mode. (Detached, they are windows: nothing stacks.)
@@ -33,6 +33,9 @@ Window {
     // The skin may make the player taller or shorter than the default arrangement (ADR-0034): the window
     // follows, like it does for a module.
     readonly property int libraryExtra: Settings.libraryVisible && !detachedLayout ? library.implicitHeight : 0
+    // The big clock and the waveform seeker are full-width modules of the stack too (short ones).
+    readonly property int bigClockExtra: Settings.bigClockVisible && !detachedLayout ? bigClock.implicitHeight : 0
+    readonly property int waveformExtra: Settings.waveformVisible && !detachedLayout ? waveform.implicitHeight : 0
     // The album art and the lyrics sit beside the stack, in a column of their own (ADR-0040, ADR-0042): the window is
     // wider by `sideWidth` while one of them is shown, and is made taller only when the column would not fit in the
     // stack's height. The lyrics take what the album art leaves (they stretch to the bottom of the window).
@@ -41,11 +44,11 @@ Window {
     // The column starts where the player's display does: its frame (under the strip) is level with the clock's.
     readonly property int sideTop: player.y + player.zoneY("display") - (albumArt.moduleHeader.implicitHeight)
     readonly property int albumArtHeight: Settings.albumArtVisible ? albumArt.implicitHeight : 0
-    readonly property int stackExtra: equalizerExtra + playlistExtra + libraryExtra + player.layoutExtra
+    readonly property int stackExtra: equalizerExtra + playlistExtra + libraryExtra + bigClockExtra + waveformExtra + player.layoutExtra
     readonly property int sideNeeded: albumArtHeight + (Settings.lyricsVisible ? lyrics.implicitHeight : 0)
     readonly property int sideExtra: sideWidth > 0 ? Math.max(0, sideTop + sideNeeded + 8 - (baseHeight + stackExtra)) : 0
     readonly property int playerExtra: player.layoutExtra
-    readonly property int modulesExtra: equalizerExtra + playlistExtra + libraryExtra + sideExtra + playerExtra
+    readonly property int modulesExtra: equalizerExtra + playlistExtra + libraryExtra + bigClockExtra + waveformExtra + sideExtra + playerExtra
     // What the window's height already makes room for (see `onModulesExtraChanged`), and its width for the side panel.
     property int appliedExtra: 0
     property int appliedSide: 0
@@ -154,6 +157,10 @@ Window {
                 y += albumArt.implicitHeight
             else if (other === "lyrics" && Settings.lyricsVisible)
                 y += lyrics.implicitHeight
+            else if (other === "bigclock" && Settings.bigClockVisible)
+                y += bigClock.implicitHeight
+            else if (other === "waveform" && Settings.waveformVisible)
+                y += waveform.implicitHeight
         }
         return Qt.point(root.x, y)
     }
@@ -398,14 +405,14 @@ Window {
         ModuleDock {
             id: dock
             order: Settings.moduleOrder
-            heights: ({ equalizer: root.equalizerExtra, playlist: root.playlistExtra, library: root.libraryExtra })
+            heights: ({ equalizer: root.equalizerExtra, playlist: root.playlistExtra, library: root.libraryExtra, bigclock: root.bigClockExtra, waveform: root.waveformExtra })
             onReordered: newOrder => Settings.moduleOrder = newOrder
         }
 
         // The area the modules stack in.
         Item {
             id: moduleArea
-            height: root.equalizerExtra + root.playlistExtra + root.libraryExtra
+            height: root.equalizerExtra + root.playlistExtra + root.libraryExtra + root.bigClockExtra + root.waveformExtra
             anchors {
                 top: player.bottom
                 left: parent.left
@@ -486,6 +493,56 @@ Window {
                 NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
             }
             onAddFolderRequested: libraryFolderDialog.open()
+            anchors {
+                left: parent.left
+                right: parent.right
+                rightMargin: root.sideWidth
+            }
+        }
+
+        WaveformModule {
+            id: waveform
+            visible: !root.mini && Settings.waveformVisible
+            shaded: Settings.waveformShaded
+            onShadeToggled: Settings.waveformShaded = !Settings.waveformShaded
+            onCloseRequested: Settings.waveformVisible = false
+            free: root.detachedLayout
+            onMoveStarted: root.startMove("waveform")
+            onMoveDelta: dy => root.continueMove(dy)
+            onMoveFinished: root.endMove()
+            height: visible ? implicitHeight : 0
+            y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("waveform")
+            z: dock.draggedId === "waveform" ? 10 : 0
+            opacity: dock.draggedId === "waveform" ? 0.88 : 1
+            Behavior on y {
+                enabled: dock.draggedId !== "waveform" && root.ready && !root.detachedLayout
+                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            }
+            anchors {
+                left: parent.left
+                right: parent.right
+                rightMargin: root.sideWidth
+            }
+        }
+
+        BigClockModule {
+            id: bigClock
+            visible: !root.mini && Settings.bigClockVisible
+            shaded: Settings.bigClockShaded
+            onShadeToggled: Settings.bigClockShaded = !Settings.bigClockShaded
+            onCloseRequested: Settings.bigClockVisible = false
+            free: root.detachedLayout
+            onMoveStarted: root.startMove("bigclock")
+            onMoveDelta: dy => root.continueMove(dy)
+            onMoveFinished: root.endMove()
+            height: visible ? implicitHeight : 0
+            y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("bigclock")
+            z: dock.draggedId === "bigclock" ? 10 : 0
+            opacity: dock.draggedId === "bigclock" ? 0.88 : 1
+            Behavior on y {
+                enabled: dock.draggedId !== "bigclock" && root.ready && !root.detachedLayout
+                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+            }
             anchors {
                 left: parent.left
                 right: parent.right
@@ -606,6 +663,30 @@ Window {
         defaultPosition: root.stackedPosition("albumart")
         defaultWidth: root.width
         onCloseRequested: if (!root.quitting) Settings.albumArtVisible = false
+    }
+
+    DetachedWindow {
+        id: bigClockWindow
+        moduleId: "bigclock"
+        title: qsTr("PULSE — Big clock")
+        module: bigClock
+        transientParent: root
+        shown: root.detachedLayout && !root.changingMode && Settings.bigClockVisible
+        defaultPosition: root.stackedPosition("bigclock")
+        defaultWidth: root.width
+        onCloseRequested: if (!root.quitting) Settings.bigClockVisible = false
+    }
+
+    DetachedWindow {
+        id: waveformWindow
+        moduleId: "waveform"
+        title: qsTr("PULSE — Waveform")
+        module: waveform
+        transientParent: root
+        shown: root.detachedLayout && !root.changingMode && Settings.waveformVisible
+        defaultPosition: root.stackedPosition("waveform")
+        defaultWidth: root.width
+        onCloseRequested: if (!root.quitting) Settings.waveformVisible = false
     }
 
     ShortcutsDialog {

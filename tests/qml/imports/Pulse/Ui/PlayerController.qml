@@ -12,6 +12,7 @@ QtObject {
     property int queueLength: 3
     property bool hasNext: true
     property double position: 10
+    property double duration: 240
     property double volume: 0.8
     property bool muted: false
     property bool shuffle: false

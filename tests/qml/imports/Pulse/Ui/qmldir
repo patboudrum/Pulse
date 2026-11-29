@@ -13,3 +13,6 @@ WindowChrome 1.0 WindowChrome.qml
 singleton Covers 1.0 Covers.qml
 singleton Lyrics 1.0 Lyrics.qml
 singleton OnlineCover 1.0 OnlineCover.qml
+singleton Waveform 1.0 Waveform.qml
+WaveformView 1.0 WaveformView.qml
+singleton DisplayFormat 1.0 DisplayFormat.qml

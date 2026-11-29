@@ -22,6 +22,7 @@
 #include "ui/SkinManager.h"
 #include "ui/SpectrumProvider.h"
 #include "ui/Theme.h"
+#include "ui/WaveformController.h"
 #include "ui/WindowGroup.h"
 #include "ui/WindowMemory.h"
 
@@ -155,6 +156,11 @@ int main(int argc, char* argv[]) {
     lyrics.setOnlineEnabled(settings.onlineLyrics());
     QObject::connect(&settings, &pulse::settings::Settings::onlineLyricsChanged, &lyrics,
                      [&settings, &lyrics] { lyrics.setOnlineEnabled(settings.onlineLyrics()); });
+
+    // The waveform of the loaded track (QML singleton `Waveform`): decoded only while the Waveform
+    // Seeker module is shown. Declared after the player, so it is destroyed first (it stops its
+    // thread then).
+    pulse::ui::WaveformController waveform(player);
 
     // The spectrum feed (QML singleton `Spectrum`): idle until a view sets `Spectrum.enabled`.
     // Declared after the player, so it is destroyed first.

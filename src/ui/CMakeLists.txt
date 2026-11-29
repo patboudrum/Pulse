@@ -78,6 +78,10 @@ qt_add_qml_module(pulse_ui
         SpectrumView.h
         Theme.cpp
         Theme.h
+        WaveformController.cpp
+        WaveformController.h
+        WaveformView.cpp
+        WaveformView.h
         WindowChrome.cpp
         WindowChrome.h
         WindowGroup.cpp

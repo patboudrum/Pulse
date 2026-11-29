@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 9.3** (opt-in online lookup of lyrics and covers; before it, 9.2: local lyrics, 9.1: covers).
+> Living document, updated at the end of each phase. Current state: **phase 9.4** (Big Clock and Waveform Seeker; before it, 9.3: opt-in online lookup of lyrics and covers, 9.2: local lyrics, 9.1: covers).
 
 ## 1. Stack
 
@@ -11,6 +11,7 @@
 | Audio (step 2) | miniaudio via vcpkg (WASAPI / PipeWire-Pulse) — since 2.1; FFmpeg decoding (dynamic link) + TagLib tags — since 2.2; custom biquad EQ — since 4.1; KissFFT (via vcpkg) for the spectrum — since 2.5 |
 | Tags | TagLib — tags and audio properties since 2.2 / 8.2; embedded pictures (`complexProperties("PICTURE")`, TagLib ≥ 2.0) since 9.1 |
 | Lyrics (step 9.2) | TagLib reads USLT / SYLT and the generic `LYRICS` property; `.lrc` / `.txt` read with Qt Core (own text-encoding guess, cp1252 table); `LyricsController` reads on one pool thread, only while the module is shown |
+| Waveform (step 9.4) | the player's own decoder (`openDecoder`, FFmpeg / miniaudio) at 8 kHz on one pool thread, only while the Waveform Seeker is shown; drawn by one scene-graph node (`WaveformView`) |
 | Online lookup (step 9.3) | Qt Network (`QNetworkAccessManager`, only inside `pulse_online`, made at the first request): LRCLIB for lyrics, MusicBrainz + Cover Art Archive for covers; **off by default**, two switches in Options ▸ Online lookup; answers cached as small JSON files; tests use a web server on this machine |
 | Covers (step 9) | `QImageReader` / `QImage` (Qt Gui) decode and scale; thumbnails cached as JPEG / PNG files + a small binary index in the user's cache directory; served to QML by an asynchronous `QQuickImageProvider` — since 9.1 |
 | Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2), duplicate index since 8.5 (migration 3) |
@@ -44,7 +45,7 @@ src/cover/       cover lookup (tags, then cover.jpg / folder.jpg / front.png nex
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
-src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, CoverImageProvider (+ `Covers`), LyricsController (+ `LyricsModel`), OnlineCoverController (`OnlineCover`), DisplayFormat, Fonts]
+src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, CoverImageProvider (+ `Covers`), LyricsController (+ `LyricsModel`), OnlineCoverController (`OnlineCover`), WaveformController (`Waveform`), WaveformView, DisplayFormat, Fonts]
 qml/             QML components (flat): Main, TitleBar, PlayerModule, EqualizerModule, ModuleHeader, IconButton, ... [exists]
 resources/       translations/ (pulse_fr.ts), icons/lucide/ (SVG), fonts/ (Inter, JetBrains Mono; OFL) [exists]
 skins/           built-in skins (docs/skin-template = the model)            [exists: pulse-glass-dark, pulse-neon, pulse-light, pulse-retro]
@@ -332,6 +333,23 @@ QML:  LyricsModule (states + footer "online (LRCLIB)") · AlbumArtModule ─ Bin
 - `OnlineClient` is the only place that talks to the network. It has no policy: callers check the user's switch. One `QNetworkAccessManager`, created at the first request. Per request: 15 s transfer timeout, a size limit enforced while the body arrives (abort), redirects `NoLessSafe` ≤ 5, no cookies, no cache, `User-Agent` + `Accept-Language: *` only. MusicBrainz requests are spaced by a slot counter (1.1 s). `cancel(id)` aborts the reply and the signal never comes; the destructor aborts everything silently.
 - The controllers are generation-stamped like `LyricsController` of 9.2; both cancel the request on track change, module hidden and switch off, and their destructors cancel before the pool is waited for. `main.cpp` declares the client and the cache **before** the controllers (the controllers talk to them while being destroyed).
 - Testability: the base URLs of the three services are `Endpoints` (constructor argument, defaults are the real https URLs); the tests point them at `tests/unit/FakeHttpServer.h`. Nothing in the tests, and nothing in a normal run, reaches the Internet unless a user turns a switch on.
+
+### Big Clock and Waveform Seeker (phase 9.4, ADR-0044)
+```
+audio file ─▶ pulse::audio::analyzeWaveform(path, ≤2000, cancel)   (blocking: decodes the whole file at 8 kHz; never throws; nullopt = failed / >4 h / cancelled)
+                  openDecoder ─▶ peak of each 256-frame block ─▶ reduceToPeaks (≤ 2000 slices, max of each, normalised)  (cut on the frames really decoded)
+main: WaveformController(player) ─ PlayerController.mediaChanged ─▶ (only while `enabled`) memory cache hit (8, by path) ─▶ ready
+                                                                   or 1-thread QThreadPool ─▶ queued adopt(generation, path, peaks) ─▶ ready / failed
+      state: idle ─ analysing ─ ready / failed ; hiding the view while analysing ─▶ clear() (flag set, generation bumped)
+QML:  WaveformModule ─ Binding { Waveform.enabled = visible && !shaded }
+        baseView  WaveformView { peaks: Waveform.peaks, muted }  +  Item { clip, width = fraction × W } { WaveformView { accent } }   (nothing repaints while playing)
+        MouseArea: press/move ─▶ scrubFraction ; release ─▶ PlayerController.seek(fraction × duration)
+      BigClockModule ─ Text { DisplayFormat.clock(position, duration, Settings.showRemainingTime) } · click ─▶ toggles Settings.showRemainingTime (the player's counter too)
+Settings.bigClockVisible / bigClockShaded / waveformVisible / waveformShaded ─▶ Main.qml: stacked = ModuleDock "bigclock" / "waveform" (full width, `heights`, `stackExtra`)
+      · detached = DetachedWindow "bigclock" / "waveform" (fixed height) · View ▸ Big clock (Alt+B) / Waveform (Alt+W) · no player button
+```
+- `analyzeWaveform` is in `pulse_audio` (Qt-free) next to the decoders; `reduceToPeaks` is exported for the tests. The view's layout is a pure function (`layoutWaveformBars`), tested without a window; the on-screen test skips itself offscreen (no GPU), like the spectrum view's.
+- The picture is peaks, normalised: a quiet track is as tall as a loud one. Nothing is written to disk; the key of the memory cache is the path (`reload()` forgets it).
 
 ### Internationalisation (phase 1.3)
 

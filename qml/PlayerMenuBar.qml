@@ -225,11 +225,15 @@ MenuBar {
         PulseMenuItem { action: root.actions.library }
         PulseMenuItem { action: root.actions.albumArt }
         PulseMenuItem { action: root.actions.lyrics }
+        PulseMenuItem { action: root.actions.bigClock }
+        PulseMenuItem { action: root.actions.waveform }
         PulseMenuItem { action: root.actions.shadeEqualizer }
         PulseMenuItem { action: root.actions.shadePlaylist }
         PulseMenuItem { action: root.actions.shadeLibrary }
         PulseMenuItem { action: root.actions.shadeAlbumArt }
         PulseMenuItem { action: root.actions.shadeLyrics }
+        PulseMenuItem { action: root.actions.shadeBigClock }
+        PulseMenuItem { action: root.actions.shadeWaveform }
         PulseMenuItem { action: root.actions.reduceTransparency }
         PulseMenuItem { action: root.actions.skins }
         PulseMenuSeparator {}

@@ -48,6 +48,21 @@
     </message>
 </context>
 <context>
+    <name>BigClockModule</name>
+    <message>
+        <source>Big clock</source>
+        <translation>Grande horloge</translation>
+    </message>
+    <message>
+        <source>Time remaining</source>
+        <translation>Temps restant</translation>
+    </message>
+    <message>
+        <source>Time elapsed</source>
+        <translation>Temps écoulé</translation>
+    </message>
+</context>
+<context>
     <name>DigitalClock</name>
     <message>
         <source>Time remaining</source>
@@ -682,6 +697,14 @@
         <translation>PULSE — Pochette</translation>
     </message>
     <message>
+        <source>PULSE — Big clock</source>
+        <translation>PULSE — Grande horloge</translation>
+    </message>
+    <message>
+        <source>PULSE — Waveform</source>
+        <translation>PULSE — Forme d’onde</translation>
+    </message>
+    <message>
         <source>Open audio files</source>
         <translation>Ouvrir des fichiers audio</translation>
     </message>
@@ -933,6 +956,14 @@
         <translation>Paroles</translation>
     </message>
     <message>
+        <source>Big clock</source>
+        <translation>Grande horloge</translation>
+    </message>
+    <message>
+        <source>Waveform</source>
+        <translation>Forme d’onde</translation>
+    </message>
+    <message>
         <source>Roll up the equalizer</source>
         <translation>Enrouler l’égaliseur</translation>
     </message>
@@ -951,6 +982,14 @@
     <message>
         <source>Roll up the lyrics</source>
         <translation>Enrouler les paroles</translation>
+    </message>
+    <message>
+        <source>Roll up the big clock</source>
+        <translation>Enrouler la grande horloge</translation>
+    </message>
+    <message>
+        <source>Roll up the waveform</source>
+        <translation>Enrouler la forme d’onde</translation>
     </message>
     <message>
         <source>Mini player</source>
@@ -1402,6 +1441,29 @@
     <message>
         <source>Close</source>
         <translation>Fermer</translation>
+    </message>
+</context>
+<context>
+    <name>WaveformModule</name>
+    <message>
+        <source>No track loaded</source>
+        <translation>Aucun morceau chargé</translation>
+    </message>
+    <message>
+        <source>No waveform for this track</source>
+        <translation>Pas de forme d’onde pour cette piste</translation>
+    </message>
+    <message>
+        <source>Analysing the track…</source>
+        <translation>Analyse de la piste…</translation>
+    </message>
+    <message>
+        <source>Waveform</source>
+        <translation>Forme d’onde</translation>
+    </message>
+    <message>
+        <source>Waveform seeker</source>
+        <translation>Curseur de forme d’onde</translation>
     </message>
 </context>
 <context>

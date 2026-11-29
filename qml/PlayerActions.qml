@@ -18,7 +18,7 @@ Item {
     readonly property real seekStep: 5       // seconds
     readonly property real volumeStep: 0.05  // knob position
     readonly property bool hasTracks: PlayerController.hasMedia || PlayerController.queueLength > 0
-    // The modules (equalizer, playlist, library, album art, lyrics) exist in the stacked window and in their own windows (detached): the
+    // The modules (equalizer, playlist, library, album art, lyrics, big clock, waveform) exist in the stacked window and in their own windows (detached): the
     // mini-player has none.
     readonly property bool stacked: Settings.layoutMode !== "mini"
     // The layout the mini-player goes back to: the last one that was not the mini-player.
@@ -73,11 +73,15 @@ Item {
     property alias library: libraryAction
     property alias albumArt: albumArtAction
     property alias lyrics: lyricsAction
+    property alias bigClock: bigClockAction
+    property alias waveform: waveformAction
     property alias shadeEqualizer: shadeEqualizerAction
     property alias shadePlaylist: shadePlaylistAction
     property alias shadeLibrary: shadeLibraryAction
     property alias shadeAlbumArt: shadeAlbumArtAction
     property alias shadeLyrics: shadeLyricsAction
+    property alias shadeBigClock: shadeBigClockAction
+    property alias shadeWaveform: shadeWaveformAction
     property alias miniPlayer: miniPlayerAction
     property alias detached: detachedAction
     property alias minimize: minimizeAction
@@ -282,6 +286,24 @@ Item {
         enabled: root.stacked
         onToggled: Settings.lyricsVisible = checked
     }
+    PulseAction {
+        id: bigClockAction
+        text: qsTr("Big clock")
+        shortcut: "Alt+B"
+        checkable: true
+        checked: Settings.bigClockVisible
+        enabled: root.stacked
+        onToggled: Settings.bigClockVisible = checked
+    }
+    PulseAction {
+        id: waveformAction
+        text: qsTr("Waveform")
+        shortcut: "Alt+W"
+        checkable: true
+        checked: Settings.waveformVisible
+        enabled: root.stacked
+        onToggled: Settings.waveformVisible = checked
+    }
     // "Shade" = roll the module up to its header strip. Nothing to roll up while the module is hidden.
     PulseAction {
         id: shadeEqualizerAction
@@ -322,6 +344,22 @@ Item {
         checked: Settings.lyricsShaded
         enabled: root.stacked && Settings.lyricsVisible
         onToggled: Settings.lyricsShaded = checked
+    }
+    PulseAction {
+        id: shadeBigClockAction
+        text: qsTr("Roll up the big clock")
+        checkable: true
+        checked: Settings.bigClockShaded
+        enabled: root.stacked && Settings.bigClockVisible
+        onToggled: Settings.bigClockShaded = checked
+    }
+    PulseAction {
+        id: shadeWaveformAction
+        text: qsTr("Roll up the waveform")
+        checkable: true
+        checked: Settings.waveformShaded
+        enabled: root.stacked && Settings.waveformVisible
+        onToggled: Settings.waveformShaded = checked
     }
     // The player as a strip, and back. `Main.qml` changes the window when `Settings.layoutMode` changes.
     PulseAction {

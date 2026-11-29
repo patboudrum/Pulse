@@ -37,6 +37,8 @@ add_library(pulse_audio STATIC
     SpectrumService.cpp
     SpectrumService.h
     SpscQueue.h
+    WaveformAnalyzer.cpp
+    WaveformAnalyzer.h
 )
 add_library(pulse::audio ALIAS pulse_audio)
 

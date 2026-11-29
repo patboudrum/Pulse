@@ -111,6 +111,35 @@ TestCase {
         keyClick(Qt.Key_X)
         compare(PlayerController.calls, ["play"])
     }
+    // Phase 9.4: the Big Clock and the Waveform Seeker are shown / hidden and shaded from the View menu and by Alt+B / Alt+W.
+    function test_bigClockAndWaveformShortcuts() {
+        Settings.bigClockVisible = false
+        Settings.waveformVisible = false
+        compare(actions.bigClock.shortcutText, "Alt+B")
+        compare(actions.waveform.shortcutText, "Alt+W")
+        keyClick(Qt.Key_B, Qt.AltModifier)
+        compare(Settings.bigClockVisible, true)
+        keyClick(Qt.Key_W, Qt.AltModifier)
+        compare(Settings.waveformVisible, true)
+        keyClick(Qt.Key_B, Qt.AltModifier)
+        compare(Settings.bigClockVisible, false)
+        keyClick(Qt.Key_W, Qt.AltModifier)
+        compare(Settings.waveformVisible, false)
+        // bare B and W did nothing to the player's transport (B is "next", Alt+B is not)
+        compare(PlayerController.calls, [])
+    }
+    function test_shadingNeedsAVisibleModule() {
+        Settings.bigClockVisible = false
+        Settings.waveformVisible = false
+        compare(actions.shadeBigClock.enabled, false)
+        compare(actions.shadeWaveform.enabled, false)
+        Settings.bigClockVisible = true
+        Settings.waveformVisible = true
+        compare(actions.shadeBigClock.enabled, true)
+        compare(actions.shadeWaveform.enabled, true)
+        Settings.bigClockVisible = false
+        Settings.waveformVisible = false
+    }
     function test_menuStructure() {
         compare(menuBar.count, 5)
         const titles = []

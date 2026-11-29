@@ -8,6 +8,7 @@ set(PULSE_QML_FILES
     Main.qml
     AboutDialog.qml
     AlbumArtModule.qml
+    BigClockModule.qml
     CoverImage.qml
     DetachedWindow.qml
     DigitalClock.qml
@@ -41,6 +42,7 @@ set(PULSE_QML_FILES
     ShortcutsDialog.qml
     SkinsDialog.qml
     TitleBar.qml
+    WaveformModule.qml
 )
 set(PULSE_QML_PATHS "")
 foreach(qml_file IN LISTS PULSE_QML_FILES)

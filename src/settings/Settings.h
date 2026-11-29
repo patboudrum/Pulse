@@ -113,6 +113,20 @@ class Settings : public QObject {
         bool lyricsVisible READ lyricsVisible WRITE setLyricsVisible NOTIFY lyricsVisibleChanged)
     /// The lyrics module is "shaded": reduced to its header strip. Kept while it is hidden.
     Q_PROPERTY(bool lyricsShaded READ lyricsShaded WRITE setLyricsShaded NOTIFY lyricsShadedChanged)
+    /// The Big Clock module (the playback time in large digits) is shown in the stack (off on a
+    /// fresh installation).
+    Q_PROPERTY(bool bigClockVisible READ bigClockVisible WRITE setBigClockVisible NOTIFY
+                   bigClockVisibleChanged)
+    /// The Big Clock is "shaded": reduced to its header strip. Kept while it is hidden.
+    Q_PROPERTY(bool bigClockShaded READ bigClockShaded WRITE setBigClockShaded NOTIFY
+                   bigClockShadedChanged)
+    /// The Waveform Seeker module (the whole track as a picture, click to seek) is shown in the
+    /// stack (off on a fresh installation).
+    Q_PROPERTY(bool waveformVisible READ waveformVisible WRITE setWaveformVisible NOTIFY
+                   waveformVisibleChanged)
+    /// The Waveform Seeker is "shaded": reduced to its header strip. Kept while it is hidden.
+    Q_PROPERTY(bool waveformShaded READ waveformShaded WRITE setWaveformShaded NOTIFY
+                   waveformShadedChanged)
     /// The watched folders are followed while PULSE runs: a file that appears, goes or is moved
     /// is picked up by the library without a manual rescan. On by default.
     Q_PROPERTY(bool libraryWatch READ libraryWatch WRITE setLibraryWatch NOTIFY libraryWatchChanged)
@@ -125,8 +139,9 @@ class Settings : public QObject {
     Q_PROPERTY(bool onlineCovers READ onlineCovers WRITE setOnlineCovers NOTIFY onlineCoversChanged)
 
     /// Top-to-bottom order of the stacked modules under the player, by id ("equalizer",
-    /// "playlist", "library", "albumart", "lyrics"). Always holds every known module exactly once:
-    /// unknown or repeated ids are dropped and the missing ones are appended in the default order.
+    /// "playlist", "library", "albumart", "lyrics", "bigclock", "waveform"). Always holds every
+    /// known module exactly once: unknown or repeated ids are dropped and the missing ones are
+    /// appended in the default order.
     Q_PROPERTY(
         QStringList moduleOrder READ moduleOrder WRITE setModuleOrder NOTIFY moduleOrderChanged)
 
@@ -156,8 +171,8 @@ public:
     /// The layout modes, default first: "stacked", "mini", "detached".
     static QStringList layoutModes();
     /// The windows whose placement is remembered: the layout modes (the main window), then the
-    /// modules ("equalizer", "playlist", "library", "albumart", "lyrics") that have a window of
-    /// their own in the detached mode.
+    /// modules ("equalizer", "playlist", "library", "albumart", "lyrics", "bigclock", "waveform")
+    /// that have a window of their own in the detached mode.
     static QStringList placementKeys();
 
     /// @param filePath INI file to read and write (created on the first change).
@@ -242,6 +257,14 @@ public:
     void setLyricsVisible(bool visible);
     [[nodiscard]] bool lyricsShaded() const;
     void setLyricsShaded(bool shaded);
+    [[nodiscard]] bool bigClockVisible() const;
+    void setBigClockVisible(bool visible);
+    [[nodiscard]] bool bigClockShaded() const;
+    void setBigClockShaded(bool shaded);
+    [[nodiscard]] bool waveformVisible() const;
+    void setWaveformVisible(bool visible);
+    [[nodiscard]] bool waveformShaded() const;
+    void setWaveformShaded(bool shaded);
     [[nodiscard]] QStringList moduleOrder() const;
     void setModuleOrder(const QStringList& order);
 
@@ -285,6 +308,10 @@ signals:
     void albumArtShadedChanged();
     void lyricsVisibleChanged();
     void lyricsShadedChanged();
+    void bigClockVisibleChanged();
+    void bigClockShadedChanged();
+    void waveformVisibleChanged();
+    void waveformShadedChanged();
     void moduleOrderChanged();
     void layoutModeChanged();
     void shuffleChanged();
@@ -322,6 +349,10 @@ private:
     bool m_albumArtShaded = false;
     bool m_lyricsVisible = false;
     bool m_lyricsShaded = false;
+    bool m_bigClockVisible = false;
+    bool m_bigClockShaded = false;
+    bool m_waveformVisible = false;
+    bool m_waveformShaded = false;
     QStringList m_moduleOrder = defaultModuleOrder();
     QString m_layoutMode;
     bool m_shuffle = false;

@@ -34,6 +34,7 @@ private slots:
     void onlineLookupIsOffByDefaultAndRemembered();
     void albumArtModuleIsHiddenByDefaultAndRemembered();
     void lyricsModuleIsHiddenByDefaultAndRemembered();
+    void bigClockAndWaveformAreHiddenByDefaultAndRemembered();
     void moduleOrderIsPersisted();
     void moduleOrderIsAlwaysValid();
     void layoutModeIsPersistedAndValidated();
@@ -602,47 +603,103 @@ void TestSettings::lyricsModuleIsHiddenByDefaultAndRemembered() {
     QVERIFY(!broken.lyricsShaded());
 }
 
+void TestSettings::bigClockAndWaveformAreHiddenByDefaultAndRemembered() {
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QVERIFY(!settings.bigClockVisible()); // the stack is tall enough already
+        QVERIFY(!settings.bigClockShaded());
+        QVERIFY(!settings.waveformVisible());
+        QVERIFY(!settings.waveformShaded());
+        QSignalSpy clockVisible(&settings, &Settings::bigClockVisibleChanged);
+        QSignalSpy clockShaded(&settings, &Settings::bigClockShadedChanged);
+        QSignalSpy waveVisible(&settings, &Settings::waveformVisibleChanged);
+        QSignalSpy waveShaded(&settings, &Settings::waveformShadedChanged);
+        settings.setBigClockVisible(true);
+        settings.setBigClockVisible(true); // unchanged: no signal
+        settings.setBigClockShaded(true);
+        settings.setWaveformVisible(true);
+        settings.setWaveformShaded(true);
+        QCOMPARE(clockVisible.count(), 1);
+        QCOMPARE(clockShaded.count(), 1);
+        QCOMPARE(waveVisible.count(), 1);
+        QCOMPARE(waveShaded.count(), 1);
+    }
+    Settings reloaded(pathIn(dir));
+    QVERIFY(reloaded.bigClockVisible());
+    QVERIFY(reloaded.bigClockShaded());
+    QVERIFY(reloaded.waveformVisible());
+    QVERIFY(reloaded.waveformShaded());
+
+    // A hand-edited file cannot turn them on by accident: anything but a clear "true" is off.
+    QTemporaryDir other;
+    writeFile(other.filePath(QStringLiteral("pulse.ini")),
+              "[layout]\nbigClockVisible=maybe\nbigClockShaded=2\nwaveformVisible=\nwaveformShaded="
+              "yes please\n");
+    Settings broken(pathIn(other));
+    QVERIFY(!broken.bigClockVisible());
+    QVERIFY(!broken.bigClockShaded());
+    QVERIFY(!broken.waveformVisible());
+    QVERIFY(!broken.waveformShaded());
+}
+
 void TestSettings::moduleOrderIsPersisted() {
     QTemporaryDir dir;
     {
         Settings settings(pathIn(dir));
-        QCOMPARE(settings.moduleOrder(), (QStringList{"equalizer", "playlist", "library",
-                                                      "albumart", "lyrics"})); // fresh install
+        QCOMPARE(settings.moduleOrder(),
+                 (QStringList{"equalizer", "playlist", "library", "albumart", "lyrics", "bigclock",
+                              "waveform"})); // fresh install
         QSignalSpy spy(&settings, &Settings::moduleOrderChanged);
         settings.setModuleOrder({"lyrics", "albumart", "library", "playlist", "equalizer"});
         settings.setModuleOrder({"lyrics", "albumart", "library", "playlist", "equalizer"});
         QCOMPARE(spy.count(), 1);
     }
     Settings reloaded(pathIn(dir));
-    QCOMPARE(reloaded.moduleOrder(),
-             (QStringList{"lyrics", "albumart", "library", "playlist", "equalizer"}));
+    QCOMPARE(reloaded.moduleOrder(), (QStringList{"lyrics", "albumart", "library", "playlist",
+                                                  "equalizer", "bigclock", "waveform"}));
 }
 
 void TestSettings::moduleOrderIsAlwaysValid() {
     // Unknown and repeated ids are dropped, missing ones come last in the default order.
-    const QStringList standard{"equalizer", "playlist", "library", "albumart", "lyrics"};
+    const QStringList standard{"equalizer", "playlist", "library", "albumart",
+                               "lyrics",    "bigclock", "waveform"};
     QCOMPARE(Settings::sanitizedModuleOrder({}), standard);
     QCOMPARE(Settings::sanitizedModuleOrder({"playlist"}),
-             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
+             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics", "bigclock",
+                          "waveform"}));
     QCOMPARE(Settings::sanitizedModuleOrder({"x", "playlist", "playlist", "equalizer", "y"}),
-             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
+             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics", "bigclock",
+                          "waveform"}));
     QCOMPARE(Settings::sanitizedModuleOrder({"Playlist"}), standard);
     // A file written before the library existed knows two modules, one written before the album art
     // three, before the lyrics four: the new ones go last.
     QCOMPARE(Settings::sanitizedModuleOrder({"playlist", "equalizer"}),
-             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
+             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics", "bigclock",
+                          "waveform"}));
     QCOMPARE(Settings::sanitizedModuleOrder({"library", "playlist", "equalizer"}),
-             (QStringList{"library", "playlist", "equalizer", "albumart", "lyrics"}));
+             (QStringList{"library", "playlist", "equalizer", "albumart", "lyrics", "bigclock",
+                          "waveform"}));
     QCOMPARE(Settings::sanitizedModuleOrder({"library", "playlist", "equalizer", "albumart"}),
-             (QStringList{"library", "playlist", "equalizer", "albumart", "lyrics"}));
+             (QStringList{"library", "playlist", "equalizer", "albumart", "lyrics", "bigclock",
+                          "waveform"}));
+
+    // A file written before the big clock and the waveform seeker knows five: the new ones go last.
+    QCOMPARE(
+        Settings::sanitizedModuleOrder({"library", "playlist", "equalizer", "albumart", "lyrics"}),
+        (QStringList{"library", "playlist", "equalizer", "albumart", "lyrics", "bigclock",
+                     "waveform"}));
+    QCOMPARE(Settings::sanitizedModuleOrder({"waveform", "bigclock"}),
+             (QStringList{"waveform", "bigclock", "equalizer", "playlist", "library", "albumart",
+                          "lyrics"}));
 
     // A hand-edited file cannot break the order either.
     QTemporaryDir dir;
     writeFile(dir.filePath(QStringLiteral("pulse.ini")),
               "[layout]\nmoduleOrder=playlist, bogus, playlist\n");
     Settings settings(pathIn(dir));
-    QCOMPARE(settings.moduleOrder(),
-             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
+    QCOMPARE(settings.moduleOrder(), (QStringList{"playlist", "equalizer", "library", "albumart",
+                                                  "lyrics", "bigclock", "waveform"}));
     settings.setModuleOrder({"nonsense"});
     QCOMPARE(settings.moduleOrder(), standard);
 }
@@ -745,8 +802,9 @@ void TestSettings::windowPlacementReadsGarbageAsNeverSaved() {
 void TestSettings::detachedModeAndTheModuleWindowsAreRemembered() {
     using pulse::settings::WindowPlacement;
     QCOMPARE(Settings::layoutModes(), (QStringList{"stacked", "mini", "detached"}));
-    QCOMPARE(Settings::placementKeys(), (QStringList{"stacked", "mini", "detached", "equalizer",
-                                                     "playlist", "library", "albumart", "lyrics"}));
+    QCOMPARE(Settings::placementKeys(),
+             (QStringList{"stacked", "mini", "detached", "equalizer", "playlist", "library",
+                          "albumart", "lyrics", "bigclock", "waveform"}));
 
     QTemporaryDir dir;
     const WindowPlacement player{QStringLiteral("DP-1"), QPoint(40, 30), QSize(520, 600)};

@@ -43,6 +43,10 @@ const QString kKeyAlbumArtVisible = QStringLiteral("layout/albumArtVisible");
 const QString kKeyAlbumArtShaded = QStringLiteral("layout/albumArtShaded");
 const QString kKeyLyricsVisible = QStringLiteral("layout/lyricsVisible");
 const QString kKeyLyricsShaded = QStringLiteral("layout/lyricsShaded");
+const QString kKeyBigClockVisible = QStringLiteral("layout/bigClockVisible");
+const QString kKeyBigClockShaded = QStringLiteral("layout/bigClockShaded");
+const QString kKeyWaveformVisible = QStringLiteral("layout/waveformVisible");
+const QString kKeyWaveformShaded = QStringLiteral("layout/waveformShaded");
 const QString kOldKeyEqualizerVisible = QStringLiteral("equalizer/visible");
 const QString kOldKeyEqualizerShaded = QStringLiteral("equalizer/shaded");
 const QString kOldKeyPlaylistVisible = QStringLiteral("playlist/visible");
@@ -252,6 +256,10 @@ void Settings::load() {
     m_albumArtShaded = parseBool(m_store->value(kKeyAlbumArtShaded), m_albumArtShaded);
     m_lyricsVisible = parseBool(m_store->value(kKeyLyricsVisible), m_lyricsVisible);
     m_lyricsShaded = parseBool(m_store->value(kKeyLyricsShaded), m_lyricsShaded);
+    m_bigClockVisible = parseBool(m_store->value(kKeyBigClockVisible), m_bigClockVisible);
+    m_bigClockShaded = parseBool(m_store->value(kKeyBigClockShaded), m_bigClockShaded);
+    m_waveformVisible = parseBool(m_store->value(kKeyWaveformVisible), m_waveformVisible);
+    m_waveformShaded = parseBool(m_store->value(kKeyWaveformShaded), m_waveformShaded);
     if (const QString mode = m_store->value(kKeyLayoutMode).toString().trimmed().toLower();
         layoutModes().contains(mode)) {
         m_layoutMode = mode;
@@ -458,7 +466,8 @@ void Settings::setRepeat(int mode) {
 
 QStringList Settings::defaultModuleOrder() {
     return {QStringLiteral("equalizer"), QStringLiteral("playlist"), QStringLiteral("library"),
-            QStringLiteral("albumart"), QStringLiteral("lyrics")};
+            QStringLiteral("albumart"),  QStringLiteral("lyrics"),   QStringLiteral("bigclock"),
+            QStringLiteral("waveform")};
 }
 
 QStringList Settings::sanitizedModuleOrder(const QStringList& order) {
@@ -592,6 +601,58 @@ void Settings::setLyricsShaded(bool shaded) {
     m_lyricsShaded = shaded;
     store(kKeyLyricsShaded, m_lyricsShaded);
     emit lyricsShadedChanged();
+}
+
+bool Settings::bigClockVisible() const {
+    return m_bigClockVisible;
+}
+
+void Settings::setBigClockVisible(bool visible) {
+    if (visible == m_bigClockVisible) {
+        return;
+    }
+    m_bigClockVisible = visible;
+    store(kKeyBigClockVisible, m_bigClockVisible);
+    emit bigClockVisibleChanged();
+}
+
+bool Settings::bigClockShaded() const {
+    return m_bigClockShaded;
+}
+
+void Settings::setBigClockShaded(bool shaded) {
+    if (shaded == m_bigClockShaded) {
+        return;
+    }
+    m_bigClockShaded = shaded;
+    store(kKeyBigClockShaded, m_bigClockShaded);
+    emit bigClockShadedChanged();
+}
+
+bool Settings::waveformVisible() const {
+    return m_waveformVisible;
+}
+
+void Settings::setWaveformVisible(bool visible) {
+    if (visible == m_waveformVisible) {
+        return;
+    }
+    m_waveformVisible = visible;
+    store(kKeyWaveformVisible, m_waveformVisible);
+    emit waveformVisibleChanged();
+}
+
+bool Settings::waveformShaded() const {
+    return m_waveformShaded;
+}
+
+void Settings::setWaveformShaded(bool shaded) {
+    if (shaded == m_waveformShaded) {
+        return;
+    }
+    m_waveformShaded = shaded;
+    store(kKeyWaveformShaded, m_waveformShaded);
+    emit waveformShadedChanged();
 }
 
 QStringList Settings::moduleOrder() const {
