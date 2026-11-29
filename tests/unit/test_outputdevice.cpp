@@ -345,6 +345,9 @@ void TestOutputDevice::nextTrackIsPreparedAgainAfterSwitch() {
 }
 
 void TestOutputDevice::unreadableFileAfterSwitchReportsMediaLost() {
+#ifdef Q_OS_WIN
+    QSKIP("Windows does not let a file that is open be deleted");
+#endif
     const QString path = writeRamp(m_dir, "vanishing.wav", kRate);
     AudioEngine engine(nullBackend());
     QVERIFY(engine.load(toPath(path)).ok);

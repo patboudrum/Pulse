@@ -62,11 +62,14 @@ public:
         }
         m_visited.insert(canonical);
 
-        // Hidden entries are left out (QDir's default); links are followed (a `~/Music/link` to
-        // another disk is common), which is why loops are guarded above.
+        // Hidden entries are left out (QDir's default, plus every ".name": on Windows QDir only
+        // knows the "hidden" attribute); links are followed (a `~/Music/link` to another disk is
+        // common), which is why loops are guarded above.
         QList<QFileInfo> files =
             folder.entryInfoList(QDir::Files | QDir::NoDotAndDotDot | QDir::Readable);
-        files.removeIf([](const QFileInfo& f) { return !hasAudioExtension(f.fileName()); });
+        files.removeIf([](const QFileInfo& f) {
+            return f.fileName().startsWith(u'.') || !hasAudioExtension(f.fileName());
+        });
         std::sort(files.begin(), files.end(), m_order);
         for (const QFileInfo& file : files) {
             if (!take(file.absoluteFilePath())) {
@@ -78,6 +81,7 @@ public:
         }
         QList<QFileInfo> folders =
             folder.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable);
+        folders.removeIf([](const QFileInfo& f) { return f.fileName().startsWith(u'.'); });
         std::sort(folders.begin(), folders.end(), m_order);
         for (const QFileInfo& sub : folders) {
             scanFolder(QDir(sub.absoluteFilePath()), depth + 1);

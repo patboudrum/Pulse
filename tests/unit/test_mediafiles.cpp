@@ -197,10 +197,12 @@ void TestMediaFiles::argumentsBecomeLocalUrls() {
                            "https://example.org/a.mp3", QString()},
                           dir);
     QCOMPARE(urls.size(), 4);
-    QCOMPARE(urls[0].toLocalFile(), QStringLiteral("/home/me/music/song.mp3"));
-    QCOMPARE(urls[1].toLocalFile(), QStringLiteral("/abs/other.flac"));
-    QCOMPARE(urls[2].toLocalFile(), QStringLiteral("/home/me/music/sub/x y.ogg"));
-    QCOMPARE(urls[3].toLocalFile(), QStringLiteral("/tmp/z.wav"));
+    // On Windows a path starting with "/" belongs to the current drive ("D:/home/me/...").
+    const auto absolute = [](const QString& path) { return QFileInfo(path).absoluteFilePath(); };
+    QCOMPARE(urls[0].toLocalFile(), absolute(QStringLiteral("/home/me/music/song.mp3")));
+    QCOMPARE(urls[1].toLocalFile(), absolute(QStringLiteral("/abs/other.flac")));
+    QCOMPARE(urls[2].toLocalFile(), absolute(QStringLiteral("/home/me/music/sub/x y.ogg")));
+    QCOMPARE(urls[3].toLocalFile(), absolute(QStringLiteral("/tmp/z.wav")));
 }
 
 void TestMediaFiles::aPlaylistFileIsReplacedByTheExistingFilesItLists() {
@@ -244,6 +246,9 @@ void TestMediaFiles::playlistEntriesThatCannotBeQueuedAreCounted() {
     QFile broken(root.filePath("broken.m3u"));
     QVERIFY(broken.open(QIODevice::WriteOnly));
     broken.close();
+#ifdef Q_OS_WIN
+    QSKIP("a file cannot be made unreadable with permissions on Windows");
+#endif
     QVERIFY(broken.setPermissions({}));
     const ExpandResult unreadable = expandPaths({root.filePath("broken.m3u")}, false);
     QVERIFY(unreadable.files.isEmpty());

@@ -345,7 +345,13 @@ void TestDecoders::networkPathIsNeverFollowed() {
     const OpenResult viaFfmpeg =
         pulse::audio::openFfmpegDecoder(std::filesystem::path("http://127.0.0.1:9/a.mp3"), kRate);
     QVERIFY(!viaFfmpeg.decoder);
+#ifdef Q_OS_WIN
+    // ':' and '/' cannot appear in a Windows file name: the local-file protocol rejects the name
+    // (still never fetched) instead of reporting a missing file.
+    QVERIFY(viaFfmpeg.error == LoadError::NotFound || viaFfmpeg.error == LoadError::Unsupported);
+#else
     QCOMPARE(viaFfmpeg.error, LoadError::NotFound);
+#endif
 }
 
 void TestDecoders::failedLoadKeepsTheCurrentFile() {

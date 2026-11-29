@@ -215,6 +215,10 @@ ScanSummary scanFolder(QSqlDatabase db, qint64 folderId, const QString& rootPath
                 stopped = true;
                 break;
             }
+            if (entry.fileName().startsWith(u'.')) {
+                continue; // hidden (on Windows QDir only knows the "hidden" attribute, not dot
+                          // names)
+            }
             if (entry.isDir()) {
                 if (current.depth < kMaxDepth) {
                     subfolders.append({entry.filePath(), current.depth + 1});

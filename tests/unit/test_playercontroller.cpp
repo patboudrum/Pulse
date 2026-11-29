@@ -985,6 +985,9 @@ void TestPlayerController::missingSavedOutputFallsBackWithoutBeingForgotten() {
 }
 
 void TestPlayerController::outputSwitchWithAVanishedFileUnloadsAndReports() {
+#ifdef Q_OS_WIN
+    QSKIP("Windows does not let a file that is open be deleted");
+#endif
     const QString path = writeSilentWav(m_dir, "vanishing.wav", 0.5);
     const auto player = makeController();
     const QString id = player->outputDevices().at(1).toMap().value("id").toString();
