@@ -150,11 +150,18 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Starts the packaged executable alone: a missing DLL makes Windows end it with an error code
-      # (e.g. 0xC0000135) instead of 0.
-      - name: Smoke test (pulse.exe --version)
+      # Starts the packaged executable alone and lets it run for a few seconds: a missing DLL or a
+      # start-up crash ends the process at once (e.g. exit code 0xC0000135), a healthy start keeps it
+      # running. (`--version` cannot be used: on Windows Qt shows it in a message box and waits.)
+      - name: Smoke test (start pulse.exe, it must stay up)
+        timeout-minutes: 3
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist/Pulse/pulse.exe" -ArgumentList "--version" -Wait -PassThru
-          "exit code: $($p.ExitCode)"
-          if ($p.ExitCode -ne 0) { throw "pulse.exe exited with code $($p.ExitCode)" }
+          $p = Start-Process -FilePath "dist/Pulse/pulse.exe" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) {
+            Write-Output "::error title=Smoke test::pulse.exe exited by itself with code $($p.ExitCode)"
+            throw "pulse.exe exited with code $($p.ExitCode)"
+          }
+          "pulse.exe is running (pid $($p.Id)), stopping it"
+          Stop-Process -Id $p.Id -Force
