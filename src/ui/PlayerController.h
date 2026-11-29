@@ -211,6 +211,9 @@ public:
 signals:
     void stateChanged();
     void positionChanged();
+    /// The user (or the desktop's media controls) moved the position to @p seconds: a jump, unlike
+    /// `positionChanged`, which is also the track playing on.
+    void seeked(double seconds);
     void mediaChanged();
     void volumeChanged();
     void mutedChanged();

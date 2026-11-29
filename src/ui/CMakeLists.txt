@@ -64,6 +64,8 @@ qt_add_qml_module(pulse_ui
         LibraryModels.h
         LyricsController.cpp
         LyricsController.h
+        MediaSessionController.cpp
+        MediaSessionController.h
         OnlineCoverController.cpp
         OnlineCoverController.h
         OnlineTrack.h

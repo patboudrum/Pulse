@@ -15,7 +15,7 @@
 | Online lookup (step 9.3) | Qt Network (`QNetworkAccessManager`, only inside `pulse_online`, made at the first request): LRCLIB for lyrics, MusicBrainz + Cover Art Archive for covers; **off by default**, two switches in Options ▸ Online lookup; answers cached as small JSON files; tests use a web server on this machine |
 | Covers (step 9) | `QImageReader` / `QImage` (Qt Gui) decode and scale; thumbnails cached as JPEG / PNG files + a small binary index in the user's cache directory; served to QML by an asynchronous `QQuickImageProvider` — since 9.1 |
 | Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2), duplicate index since 8.5 (migration 3) |
-| OS integration (planned, step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (MPRIS2), WinRT (SMTC), SNI tray |
+| OS integration (step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (our own StatusNotifierItem tray since 10.1, MPRIS2 since 10.2), WinRT (SMTC, planned 10.3) |
 | Skins (planned, step 7) | Hybrid design tokens + assets (SVG/PNG/fonts), then optional JSON layout. **Skins never contain executable code.** |
 | Tests | QtTest, run through CTest |
 | Lint / format | clang-format (enforced in CI), clang-tidy (opt-in) |
@@ -367,6 +367,26 @@ C++:     ui::TrayController  (QML singleton `Tray`)   iconWanted ← Settings.tr
 - Why the icon is not Qt's: see ADR-0045 (the forced `xdgdesktopportal` platform theme makes no tray icon; the KDE theme's one needs `QApplication`). `StatusNotifierItem` is Qt-only (no KDE library) and knows nothing of QML; `SystemTray` is its only QML-facing user.
 - A module window that was hidden with the main one is hidden through its `shown` binding (`!Tray.windowHidden`): it goes through the same `onVisibleChanged` as hiding the module, and comes back where it was.
 - 10.2 (MPRIS2) will use the same Qt D-Bus; `TrayController` is the model for "a feature whose absence must never trap the user" (`available` is told by the backend, never assumed).
+
+### Media controls of the desktop (phase 10.2, ADR-0046)
+```
+platform::MediaSession  (every platform; abstract QObject)
+   push:    setState(MediaSessionState{ hasTrack, track{id, title, artists, album, albumArtists, genres, artFile, url, lengthUs, trackNumber, discNumber},
+                                        playback, repeat, shuffle, volume, canPlay / canPause / canGoNext / canGoPrevious / canSeek })  ·  setPosition(µs)  ·  announceSeek(µs)
+   request: signals play / pause / playPause / stop / next / previous / seekRequested(offset µs) / positionRequested(trackId, µs) / volume / repeat / shuffle / openRequested(url) / raise / quit
+Linux:   platform::MprisService : MediaSession  (Qt D-Bus only)   org.mpris.MediaPlayer2[.pulse | .pulse.instance<pid>]  @ /org/mpris/MediaPlayer2
+            adaptors  org.mpris.MediaPlayer2 (root)  +  org.mpris.MediaPlayer2.Player     PropertiesChanged = only what differs (never Position) · Seeked
+Windows: (10.3) SMTC implements the same interface
+C++:     ui::MediaSessionController(player, session, coverStore)     setOnlineCache(cache) · setOnlineEnabled(bool) · refreshArt()
+            PlayerController  stateChanged / queueChanged / mediaChanged / shuffle / repeat / volume ─▶ one publish per event-loop turn ─▶ session.setState
+                              positionChanged ─▶ session.setPosition        seeked(s) ─▶ session.announceSeek
+            session requests ─▶ PlayerController.play / pause / togglePlayPause / stop / next / previous / seek / setVolume / setShuffle / setRepeat / openMedia(url, audioOnly)
+            cover:  1-thread pool ─ CoverStore.thumbnailFile(path)  ─ none & online covers allowed ─▶ OnlineCache.cover(query) (read only) ─▶ pathOfThumbnail ─▶ queued adoptArt(generation)
+main.cpp (Linux):  MprisService + MediaSessionController after the player, covers and cache ; raiseRequested ─▶ Tray.showWindow ; quitRequested ─▶ Tray.quit ; OnlineCover.changed ─▶ refreshArt
+```
+- The controller is the only code that knows both sides, and it is not Linux-specific: the rules (a seek past the end is "next", a position is only taken for the loaded track, `OpenUri` is a local audio file) are tested once on a fake session. `MprisService` knows nothing of the player and is tested on a private session bus.
+- Track ids are a counter (`/org/pulse/Track/<n>`), new each time the loaded file changes; clients hand it back in `SetPosition`, which is how a stale position is refused.
+- No bus, no service: `active()` is false, every call is a no-op and the player is unaffected (same stance as the tray: a feature whose absence is not an error).
 
 ### Internationalisation (phase 1.3)
 

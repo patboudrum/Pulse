@@ -615,6 +615,7 @@ void PlayerController::seek(double seconds) {
     m_engine->seek(seconds);
     scheduleNext();
     refresh();
+    emit seeked(m_position);
 }
 
 void PlayerController::refresh() {

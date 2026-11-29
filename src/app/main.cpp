@@ -15,6 +15,7 @@
 #include "ui/LanguageManager.h"
 #include "ui/LibraryController.h"
 #include "ui/LyricsController.h"
+#include "ui/MediaSessionController.h"
 #include "ui/OnlineCoverController.h"
 #include "ui/PlayerController.h"
 #include "ui/PlaylistModel.h"
@@ -26,6 +27,11 @@
 #include "ui/WaveformController.h"
 #include "ui/WindowGroup.h"
 #include "ui/WindowMemory.h"
+
+#ifdef PULSE_PLATFORM_MPRIS
+#include "platform/MediaSession.h"
+#include "platform/linux/MprisService.h"
+#endif
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -236,6 +242,28 @@ int main(int argc, char* argv[]) {
     QObject::connect(
         &settings, &pulse::settings::Settings::onlineCoversChanged, &onlineCover,
         [&settings, &onlineCover] { onlineCover.setOnlineEnabled(settings.onlineCovers()); });
+
+#ifdef PULSE_PLATFORM_MPRIS
+    // PULSE in the desktop's media controls (MPRIS2: Plasma's media widget, KDE Connect, the media
+    // keys, `playerctl`…): the track, its cover and where it is go out, play / pause / next / seek
+    // / volume come back. Without a session bus it is simply not there. A cover fetched online
+    // earlier is offered too (the cache is only read: nothing is ever asked for the desktop).
+    // Declared after everything it uses, so it goes first.
+    pulse::platform::MprisService mpris;
+    pulse::ui::MediaSessionController mediaSession(player, mpris, covers);
+    mediaSession.setOnlineCache(&onlineCache);
+    mediaSession.setOnlineEnabled(settings.onlineCovers());
+    QObject::connect(
+        &settings, &pulse::settings::Settings::onlineCoversChanged, &mediaSession,
+        [&settings, &mediaSession] { mediaSession.setOnlineEnabled(settings.onlineCovers()); });
+    QObject::connect(&onlineCover, &pulse::ui::OnlineCoverController::changed, &mediaSession,
+                     [&mediaSession] { mediaSession.refreshArt(); });
+    // Raise / Quit from the desktop go the way the notification-area icon's menu does.
+    QObject::connect(&mpris, &pulse::platform::MediaSession::raiseRequested, &tray,
+                     &pulse::ui::TrayController::showWindow);
+    QObject::connect(&mpris, &pulse::platform::MediaSession::quitRequested, &tray,
+                     &pulse::ui::TrayController::quit);
+#endif
 
     QQmlApplicationEngine engine;
     // `image://pulse-cover/<id>`: the cover of an audio file (see `Covers.url` in QML).

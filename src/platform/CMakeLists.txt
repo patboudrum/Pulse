@@ -1,6 +1,8 @@
-# pulse_platform: OS integration behind interfaces (window effects now; tray, MPRIS, SMTC later).
+# pulse_platform: OS integration behind interfaces (window effects, tray, MPRIS; SMTC later).
 set(PULSE_PLATFORM_SOURCES
     IWindowEffects.h
+    MediaSession.cpp
+    MediaSession.h
     NullWindowEffects.cpp
     NullWindowEffects.h
     WindowEffectsFactory.cpp
@@ -23,6 +25,9 @@ elseif(UNIX AND NOT APPLE)
     find_package(Qt6 6.8 REQUIRED COMPONENTS DBus)
     target_sources(pulse_platform PRIVATE linux/StatusNotifierItem.cpp linux/StatusNotifierItem.h)
     target_compile_definitions(pulse_platform PUBLIC PULSE_PLATFORM_STATUSNOTIFIER)
+    # The media controls of the desktop (MPRIS2), also over Qt D-Bus (ADR-0046).
+    target_sources(pulse_platform PRIVATE linux/MprisService.cpp linux/MprisService.h)
+    target_compile_definitions(pulse_platform PUBLIC PULSE_PLATFORM_MPRIS)
     target_link_libraries(pulse_platform PUBLIC Qt6::DBus)
     # KWin blur needs KF6 KWindowSystem (kf6-kwindowsystem-devel on Fedora). Optional: without it the
     # application still works and uses the opaque fallback look.

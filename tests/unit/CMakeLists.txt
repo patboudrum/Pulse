@@ -64,8 +64,12 @@ pulse_add_test(test_librarycontroller test_librarycontroller.cpp LIBS pulse::ui 
 pulse_add_test(test_libraryload test_libraryload.cpp LIBS pulse::ui pulse::library pulse::audio pulse::metadata pulse::playback pulse::playlist)
 set_tests_properties(test_libraryload PROPERTIES LABELS load TIMEOUT 900)
 pulse_add_test(test_playlistpersistence test_playlistpersistence.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)
+# The player in the desktop's media controls (10.2): the neutral part, on a fake session (no bus).
+pulse_add_test(test_mediasessioncontroller test_mediasessioncontroller.cpp LIBS pulse::ui pulse::platform pulse::online pulse::cover pulse::audio pulse::metadata pulse::playback pulse::playlist pulse::taglib)
 
 # The notification-area icon of Linux desktops (StatusNotifierItem + dbusmenu) is tested on a private session bus.
 if(UNIX AND NOT APPLE)
     pulse_add_test(test_statusnotifieritem test_statusnotifieritem.cpp LIBS pulse::platform Qt6::DBus)
+    # The media controls of the desktop (MPRIS2), on a private session bus too.
+    pulse_add_test(test_mprisservice test_mprisservice.cpp LIBS pulse::platform Qt6::DBus)
 endif()
