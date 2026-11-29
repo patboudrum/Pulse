@@ -134,8 +134,12 @@ jobs:
             # Publish the failing tests (names) and the details of their failures as annotations.
             names=$(grep -E "^\s+[0-9]+ - " test.log | tr -d '\r' | sort -u | tr '\n' ';' | sed 's/%/%25/g')
             echo "::error title=Failing tests::$names"
-            details=$(grep -E "FAIL!|Actual|Expected|Loc:|QFATAL|Segmentation|timed out|Exception|SKIP" test.log \
-              | tr -d '\r' | cut -c1-300 | sed 's/%/%25/g' | head -40 | awk '{printf "%s%%0A", $0}')
-            echo "::error title=Test failure details::$details"
+            # The output of each failing test, re-run alone (one annotation per test).
+            for t in $(grep -E "^\s+[0-9]+ - " test.log | tr -d '\r' | sed -E 's/^\s+[0-9]+ - ([^ ]+) .*/\1/' | sort -u); do
+              out=$(ctest --preset ci -R "^${t}\$" --output-on-failure 2>&1 | tr -d '\r' \
+                | grep -vE '^\s*$|^Test project|^Constructing|^\s*Start |^Internal ctest' | cut -c1-240 | tail -25 \
+                | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' || true)
+              echo "::error title=Test $t::$out"
+            done
             exit "$status"
           fi

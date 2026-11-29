@@ -108,6 +108,20 @@ jobs:
           & "$env:QT_ROOT_DIR/bin/windeployqt.exe" --release --qmldir qml --dir $stage "$stage/pulse.exe" @extra
           if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
 
+          # PULSE's own QML modules (Pulse, Pulse.Ui, Pulse.Settings) are compiled into pulse.exe. A copy
+          # deployed next to it would shadow the embedded one ("Module Pulse contains no type named Main").
+          $qmlDir = Join-Path $stage "qml"
+          if (Test-Path $qmlDir) {
+            Get-ChildItem $qmlDir -Directory | Where-Object { $_.Name -like "Pulse*" } | ForEach-Object {
+              Write-Output "::warning title=Package::removing qml/$($_.Name) deployed by windeployqt"
+              Remove-Item $_.FullName -Recurse -Force
+            }
+            $top = (Get-ChildItem $qmlDir -Directory | ForEach-Object { $_.Name }) -join ", "
+            Write-Output "::notice title=Package qml folder::qml/ contains: $top"
+          } else {
+            Write-Output "::notice title=Package qml folder::no qml/ folder in the package"
+          }
+
           Copy-Item LICENSE $stage
           Copy-Item docs/THIRD_PARTY.md $stage
           "Unzip this folder anywhere and run pulse.exe. PULSE is GPL-3.0-or-later (LICENSE)." |
@@ -168,7 +182,7 @@ jobs:
             $code = $p.ExitCode
             Get-Content smoke/stderr.txt -ErrorAction SilentlyContinue | Select-Object -Last 60
             $log = Get-Content smoke/stderr.txt -ErrorAction SilentlyContinue |
-                   Where-Object { $_ -notmatch "addImportPath|addLibraryImport|locateLocalQmldir|^\s*$" } |
+                   Where-Object { $_ -notmatch "addImportPath|^\s*$" } |
                    Select-Object -Last 40
             $msg = ($log -join "`n") -replace "%", "%25" -replace "`r", "" -replace "`n", "%0A"
             Write-Output "::error title=Smoke test log::$msg"
