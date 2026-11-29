@@ -3,8 +3,8 @@ import QtQuick
 // The order and the places of the stacked modules, and what happens while one is dragged to another
 // place. No picture of its own: `Main.qml` puts each module at `yOf(id)`.
 //
-//   order    ["equalizer", "playlist", "library", "albumart"]    top to bottom
-//   heights  { equalizer: 178, playlist: 260, library: 330, albumart: 190 }    a hidden module counts for 0
+//   order    ["equalizer", "playlist", "library", "albumart", "lyrics"]    top to bottom
+//   heights  { equalizer: 178, playlist: 260, library: 330, albumart: 190, lyrics: 220 }    a hidden module counts for 0
 //
 //   begin(id)      a drag starts: the module leaves its place, the others stay where they are
 //   drag(dy)       the dragged module follows the pointer, `dy` pixels down from where it was (kept inside the stack)

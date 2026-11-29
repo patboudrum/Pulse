@@ -108,12 +108,18 @@ class Settings : public QObject {
     /// The album art is "shaded": reduced to its header strip. Kept while it is hidden.
     Q_PROPERTY(bool albumArtShaded READ albumArtShaded WRITE setAlbumArtShaded NOTIFY
                    albumArtShadedChanged)
+    /// The lyrics module is shown in the stack (off on a fresh installation).
+    Q_PROPERTY(
+        bool lyricsVisible READ lyricsVisible WRITE setLyricsVisible NOTIFY lyricsVisibleChanged)
+    /// The lyrics module is "shaded": reduced to its header strip. Kept while it is hidden.
+    Q_PROPERTY(
+        bool lyricsShaded READ lyricsShaded WRITE setLyricsShaded NOTIFY lyricsShadedChanged)
     /// The watched folders are followed while PULSE runs: a file that appears, goes or is moved
     /// is picked up by the library without a manual rescan. On by default.
     Q_PROPERTY(bool libraryWatch READ libraryWatch WRITE setLibraryWatch NOTIFY libraryWatchChanged)
 
     /// Top-to-bottom order of the stacked modules under the player, by id ("equalizer",
-    /// "playlist", "library", "albumart"). Always holds every known module exactly once: unknown or
+    /// "playlist", "library", "albumart", "lyrics"). Always holds every known module exactly once: unknown or
     /// repeated ids are dropped and the missing ones are appended in the default order.
     Q_PROPERTY(
         QStringList moduleOrder READ moduleOrder WRITE setModuleOrder NOTIFY moduleOrderChanged)
@@ -144,7 +150,7 @@ public:
     /// The layout modes, default first: "stacked", "mini", "detached".
     static QStringList layoutModes();
     /// The windows whose placement is remembered: the layout modes (the main window), then the
-    /// modules ("equalizer", "playlist", "library", "albumart") that have a window of their own in
+    /// modules ("equalizer", "playlist", "library", "albumart", "lyrics") that have a window of their own in
     /// the detached mode.
     static QStringList placementKeys();
 
@@ -222,6 +228,10 @@ public:
     void setAlbumArtVisible(bool visible);
     [[nodiscard]] bool albumArtShaded() const;
     void setAlbumArtShaded(bool shaded);
+    [[nodiscard]] bool lyricsVisible() const;
+    void setLyricsVisible(bool visible);
+    [[nodiscard]] bool lyricsShaded() const;
+    void setLyricsShaded(bool shaded);
     [[nodiscard]] QStringList moduleOrder() const;
     void setModuleOrder(const QStringList& order);
 
@@ -261,6 +271,8 @@ signals:
     void libraryWatchChanged();
     void albumArtVisibleChanged();
     void albumArtShadedChanged();
+    void lyricsVisibleChanged();
+    void lyricsShadedChanged();
     void moduleOrderChanged();
     void layoutModeChanged();
     void shuffleChanged();
@@ -294,6 +306,8 @@ private:
     bool m_libraryWatch = true;
     bool m_albumArtVisible = false;
     bool m_albumArtShaded = false;
+    bool m_lyricsVisible = false;
+    bool m_lyricsShaded = false;
     QStringList m_moduleOrder = defaultModuleOrder();
     QString m_layoutMode;
     bool m_shuffle = false;

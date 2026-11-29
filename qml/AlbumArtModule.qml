@@ -3,7 +3,8 @@ import Pulse.Ui
 
 // The cover of the track that is loaded, with what the tags say about it. Two shapes:
 //
-//   `side` (the default window: a panel to the right of the module stack, so it does not make the window taller)
+//   `side` (the default window: a panel to the right of the module stack, so it does not make the window taller; the
+//   lyrics go under it in the same column)
 //
 //   ALBUM ART        [⌃] [×]
 //   ┌────────────────────┐
@@ -49,7 +50,9 @@ Item {
     readonly property int pad: 10
     // Beside the stack the picture is as wide as the panel allows; in a window of its own it is 150 px and grows
     // with the window's height.
-    readonly property int coverSize: side ? Math.max(60, width - 2 * margin - 2 * pad) : 150 + extraHeight
+    // (The column is wider when the lyrics are shown too: the cover stops growing at 200 px, centred, so that the lyrics
+    // keep the height.)
+    readonly property int coverSize: side ? Math.max(60, Math.min(200, width - 2 * margin - 2 * pad)) : 150 + extraHeight
 
     // What is loaded: the file whose cover is shown. Nothing loaded, nothing shown.
     readonly property string path: PlayerController.hasMedia ? PlayerController.source : ""
@@ -98,7 +101,7 @@ Item {
 
         CoverImage {
             id: cover
-            x: root.pad
+            x: root.side ? Math.round((panel.width - root.coverSize) / 2) : root.pad
             y: root.pad
             width: root.coverSize
             height: root.coverSize

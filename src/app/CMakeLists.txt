@@ -17,6 +17,7 @@ set(PULSE_QML_FILES
     IconButton.qml
     LibraryModule.qml
     LibraryPane.qml
+    LyricsModule.qml
     MarqueeText.qml
     MediaDropArea.qml
     MiniPlayer.qml

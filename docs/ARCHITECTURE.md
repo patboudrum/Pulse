@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 9.1** (covers: extraction, thumbnail cache, Album Art module, covers in the playlist and the library).
+> Living document, updated at the end of each phase. Current state: **phase 9.2** (local lyrics: tags, `.lrc`, `.txt`, Lyrics module; before it, 9.1: covers).
 
 ## 1. Stack
 
@@ -10,6 +10,7 @@
 | Build | CMake ≥ 3.24, CMakePresets, Ninja (CI) |
 | Audio (step 2) | miniaudio via vcpkg (WASAPI / PipeWire-Pulse) — since 2.1; FFmpeg decoding (dynamic link) + TagLib tags — since 2.2; custom biquad EQ — since 4.1; KissFFT (via vcpkg) for the spectrum — since 2.5 |
 | Tags | TagLib — tags and audio properties since 2.2 / 8.2; embedded pictures (`complexProperties("PICTURE")`, TagLib ≥ 2.0) since 9.1 |
+| Lyrics (step 9.2) | TagLib reads USLT / SYLT and the generic `LYRICS` property; `.lrc` / `.txt` read with Qt Core (own text-encoding guess, cp1252 table); `LyricsController` reads on one pool thread, only while the module is shown |
 | Covers (step 9) | `QImageReader` / `QImage` (Qt Gui) decode and scale; thumbnails cached as JPEG / PNG files + a small binary index in the user's cache directory; served to QML by an asynchronous `QQuickImageProvider` — since 9.1 |
 | Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2), duplicate index since 8.5 (migration 3) |
 | OS integration (planned, step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (MPRIS2), WinRT (SMTC), SNI tray |
@@ -31,16 +32,17 @@ CMakeLists.txt  CMakePresets.json  cmake/        build configuration and helpers
 src/core/        Qt-free foundations (app info; later paths, logging)       [exists]
 src/app/         main.cpp, application bootstrap, QML module "Pulse"        [exists]
 src/audio/       engine, ring buffer, decoders (FFmpeg, miniaudio), (later: DSP EQ, FFT)  [exists: AudioEngine]
-src/metadata/    tag + audio-property reader and embedded-picture reader (TagLib), Qt-free  [exists: TagReader, EmbeddedCover]
+src/metadata/    tag + audio-property reader and embedded-picture reader (TagLib), Qt-free  [exists: TagReader, EmbeddedCover, EmbeddedLyrics]
 src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exists: PlayQueue]
 src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
                  (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
 src/library/     SQLite database: schema, migrations, connection, folder scanner, queries, full-text search, play counter (Qt Core + Sql; tags via pulse_metadata); later covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery, LibraryPlays, LibraryMissing, FolderWatcher; step 8, 9]
+src/lyrics/      lyrics lookup and parsing: `.lrc` (synchronised) / tags (SYLT, USLT…) / `.txt` (Qt Core; tags via pulse_metadata)  [exists: Lyrics (findLyrics, parseLrc, parsePlain, decodeText); step 9.2]
 src/cover/       cover lookup (tags, then cover.jpg / folder.jpg / front.png next to the file) + disk cache of thumbnails (Qt Core + Gui; tags via pulse_metadata)  [exists: CoverStore; step 9.1]
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
-src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, CoverImageProvider (+ `Covers`), DisplayFormat, Fonts]
+src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, CoverImageProvider (+ `Covers`), LyricsController (+ `LyricsModel`), DisplayFormat, Fonts]
 qml/             QML components (flat): Main, TitleBar, PlayerModule, EqualizerModule, ModuleHeader, IconButton, ... [exists]
 resources/       translations/ (pulse_fr.ts), icons/lucide/ (SVG), fonts/ (Inter, JetBrains Mono; OFL) [exists]
 skins/           built-in skins (docs/skin-template = the model)            [exists: pulse-glass-dark, pulse-neon, pulse-light, pulse-retro]
@@ -282,12 +284,31 @@ main: CoverStore (before the engine) ─▶ CoverImageProvider (engine-owned, ow
       housekeeping pool: CoverStore.trim(256 MB) once at start (oldest thumbnails first)
 QML:  Covers.url(path) ─▶ CoverImage { path } ─▶ Image (async)   hasCover = Ready && implicitWidth > 1   (no cover = a 1 × 1 transparent answer)
       AlbumArtModule (`side` or horizontal) ─ PlayerController.source / title / artist / album      PlaylistModule rows · LibraryModule track rows ─ 18 px CoverImage
-Settings.albumArtVisible / albumArtShaded ─▶ Main.qml: stacked = a 220 px panel RIGHT of the stack (`sideWidth`; the stack items get `rightMargin: sideWidth`; window wider by it; taller only by `albumArtExtra` = what the panel lacks of the stack's height) · detached = DetachedWindow "albumart" · PlayerModule button · View ▸ Album art / Alt+A
+Settings.albumArtVisible / albumArtShaded ─▶ Main.qml: stacked = a 220 px panel RIGHT of the stack (`sideWidth`; the stack items get `rightMargin: sideWidth`; window wider by it; taller only by `sideExtra` = what the column — album art + lyrics, ADR-0042 — lacks of the stack's height; 280 px wide while the lyrics are shown) · detached = DetachedWindow "albumart" · PlayerModule button · View ▸ Album art / Alt+A
 ```
 
 - `CoverStore` is not a `QObject` and knows nothing of QML: it can serve MPRIS / SMTC (10.2, 10.3) with `thumbnailFile()` (a real file path). The image provider is the only Quick-aware piece.
 - Nothing is read until a view asks: the scanner does not look at covers (50 000 tracks would mean 50 000 tag reads at scan time); a row that is drawn asks, off the UI thread.
 - Everything that comes from outside is checked: embedded pictures and image files ≤ 24 MB, ≤ 40 megapixels, aspect ≤ 10:1, ≥ 8 px a side; the index is validated on load (magic, version, counts, and every thumbnail name must be exactly 40 hex digits + `.jpg` / `.png`, so a doctored index cannot name a path).
+
+
+### Lyrics (phase 9.2, ADR-0041)
+```
+audio file ─▶ pulse::lyrics::findLyrics(path)   (blocking: files; never throws)
+   1. <name>.lrc with time stamps                 ─▶ synced   (Source::LrcFile)
+   2. tags: ID3v2 SYLT in ms (mp3/flac/wav/aiff)  ─▶ synced   (TagSynced)      pulse_metadata::readEmbeddedLyrics (TagLib, Qt-free)
+   3. tags: text field that is LRC text           ─▶ synced   (TagText)
+   4. <name>.lrc without stamps                   ─▶ plain    (LrcFile)
+   5. <name>.txt                                  ─▶ plain    (TextFile)
+   6. tags: USLT / LYRICS / UNSYNCEDLYRICS / ©lyr ─▶ plain    (TagText)
+   text files: regular files only, ≤ 1 MiB, BOM → strict UTF-8 → cp1252; ≤ 5 000 lines of ≤ 2 000 chars
+main: LyricsController(player) ─ PlayerController.mediaChanged ─▶ (only while `enabled`) 1-thread QThreadPool ─▶ queued adopt(generation, path, lyrics)
+      PlayerController.positionChanged ─▶ activeLine = Lyrics::lineAt(ms)  (upper_bound; signal only on change)
+QML:  LyricsModule ─ Binding { Lyrics.enabled = visible && !shaded } · ListView(Lyrics.model: text, timeMs) ApplyRange centred on activeLine · TapHandler ─▶ Lyrics.seekToLine(row)
+Settings.lyricsVisible / lyricsShaded ─▶ Main.qml: stacked = the side column under the album art (ADR-0042: `side`, height = `parent.height - y`, ≥ `minListHeight`; `sideExtra`; column top = the player's display top) · detached = DetachedWindow "lyrics" · PlayerModule button · View ▸ Lyrics / Alt+Y
+```
+- `pulse_lyrics` is plain functions on strings and files (no QObject, no QML): MPRIS (10.2) could publish the text from it. The controller is the only Quick-aware piece.
+- Nothing is read until the module is open: a hidden module costs no tag read per track. Answers are generation-stamped; the controller waits for its pool in its destructor.
 
 ### Internationalisation (phase 1.3)
 

@@ -12,6 +12,7 @@
 #include "ui/IconProvider.h"
 #include "ui/LanguageManager.h"
 #include "ui/LibraryController.h"
+#include "ui/LyricsController.h"
 #include "ui/PlayerController.h"
 #include "ui/PlaylistModel.h"
 #include "ui/PlaylistPersistence.h"
@@ -134,6 +135,10 @@ int main(int argc, char* argv[]) {
     // background, and the lists the library module shows. Declared after the player, which it
     // plays through, so it is destroyed first (it stops its scanner thread then).
     pulse::ui::LibraryController library(player, pulse::library::LibraryDatabase::defaultPath());
+
+    // The lyrics of the loaded track (QML singleton `Lyrics`): looked for only while the Lyrics module is
+    // shown. Declared after the player, so it is destroyed first.
+    pulse::ui::LyricsController lyrics(player);
 
     // The spectrum feed (QML singleton `Spectrum`): idle until a view sets `Spectrum.enabled`.
     // Declared after the player, so it is destroyed first.

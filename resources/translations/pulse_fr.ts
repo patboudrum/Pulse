@@ -541,6 +541,45 @@
     </message>
 </context>
 <context>
+    <name>LyricsModule</name>
+    <message>
+        <source>Synchronized</source>
+        <translation>Synchronisées</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>Texte brut</translation>
+    </message>
+    <message>
+        <source>.lrc file</source>
+        <translation>fichier .lrc</translation>
+    </message>
+    <message>
+        <source>.txt file</source>
+        <translation>fichier .txt</translation>
+    </message>
+    <message>
+        <source>tags</source>
+        <translation>tags</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <translation>Paroles</translation>
+    </message>
+    <message>
+        <source>No track loaded</source>
+        <translation>Aucun morceau chargé</translation>
+    </message>
+    <message>
+        <source>No lyrics found</source>
+        <translation>Aucune parole trouvée</translation>
+    </message>
+    <message>
+        <source>Lyrics are read from the tags, or from a .lrc or .txt file next to the track.</source>
+        <translation>Les paroles sont lues dans les tags, ou dans un fichier .lrc ou .txt placé à côté du morceau.</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>Audio files and playlists</source>
@@ -597,6 +636,10 @@
     <message>
         <source>PULSE — Library</source>
         <translation>PULSE — Bibliothèque</translation>
+    </message>
+    <message>
+        <source>PULSE — Lyrics</source>
+        <translation>PULSE — Paroles</translation>
     </message>
     <message>
         <source>PULSE — Album art</source>
@@ -799,6 +842,10 @@
         <translation>Pochette</translation>
     </message>
     <message>
+        <source>Lyrics</source>
+        <translation>Paroles</translation>
+    </message>
+    <message>
         <source>Roll up the equalizer</source>
         <translation>Enrouler l’égaliseur</translation>
     </message>
@@ -813,6 +860,10 @@
     <message>
         <source>Roll up the album art</source>
         <translation>Enrouler la pochette</translation>
+    </message>
+    <message>
+        <source>Roll up the lyrics</source>
+        <translation>Enrouler les paroles</translation>
     </message>
     <message>
         <source>Mini player</source>
@@ -1035,6 +1086,10 @@
     <message>
         <source>Album art</source>
         <translation>Pochette</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <translation>Paroles</translation>
     </message>
     <message>
         <source>Shuffle</source>

@@ -39,6 +39,8 @@ const QString kKeyLibraryShaded = QStringLiteral("layout/libraryShaded");
 const QString kKeyLibraryWatch = QStringLiteral("library/watch");
 const QString kKeyAlbumArtVisible = QStringLiteral("layout/albumArtVisible");
 const QString kKeyAlbumArtShaded = QStringLiteral("layout/albumArtShaded");
+const QString kKeyLyricsVisible = QStringLiteral("layout/lyricsVisible");
+const QString kKeyLyricsShaded = QStringLiteral("layout/lyricsShaded");
 const QString kOldKeyEqualizerVisible = QStringLiteral("equalizer/visible");
 const QString kOldKeyEqualizerShaded = QStringLiteral("equalizer/shaded");
 const QString kOldKeyPlaylistVisible = QStringLiteral("playlist/visible");
@@ -244,6 +246,8 @@ void Settings::load() {
     m_libraryWatch = parseBool(m_store->value(kKeyLibraryWatch), m_libraryWatch);
     m_albumArtVisible = parseBool(m_store->value(kKeyAlbumArtVisible), m_albumArtVisible);
     m_albumArtShaded = parseBool(m_store->value(kKeyAlbumArtShaded), m_albumArtShaded);
+    m_lyricsVisible = parseBool(m_store->value(kKeyLyricsVisible), m_lyricsVisible);
+    m_lyricsShaded = parseBool(m_store->value(kKeyLyricsShaded), m_lyricsShaded);
     if (const QString mode = m_store->value(kKeyLayoutMode).toString().trimmed().toLower();
         layoutModes().contains(mode)) {
         m_layoutMode = mode;
@@ -450,7 +454,7 @@ void Settings::setRepeat(int mode) {
 
 QStringList Settings::defaultModuleOrder() {
     return {QStringLiteral("equalizer"), QStringLiteral("playlist"), QStringLiteral("library"),
-            QStringLiteral("albumart")};
+            QStringLiteral("albumart"), QStringLiteral("lyrics")};
 }
 
 QStringList Settings::sanitizedModuleOrder(const QStringList& order) {
@@ -532,6 +536,32 @@ void Settings::setAlbumArtShaded(bool shaded) {
     m_albumArtShaded = shaded;
     store(kKeyAlbumArtShaded, m_albumArtShaded);
     emit albumArtShadedChanged();
+}
+
+bool Settings::lyricsVisible() const {
+    return m_lyricsVisible;
+}
+
+void Settings::setLyricsVisible(bool visible) {
+    if (visible == m_lyricsVisible) {
+        return;
+    }
+    m_lyricsVisible = visible;
+    store(kKeyLyricsVisible, m_lyricsVisible);
+    emit lyricsVisibleChanged();
+}
+
+bool Settings::lyricsShaded() const {
+    return m_lyricsShaded;
+}
+
+void Settings::setLyricsShaded(bool shaded) {
+    if (shaded == m_lyricsShaded) {
+        return;
+    }
+    m_lyricsShaded = shaded;
+    store(kKeyLyricsShaded, m_lyricsShaded);
+    emit lyricsShadedChanged();
 }
 
 QStringList Settings::moduleOrder() const {

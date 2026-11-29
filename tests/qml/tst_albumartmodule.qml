@@ -108,6 +108,16 @@ TestCase {
         compare(module.coverSize, 220 - 2 * 6 - 2 * 10)
     }
 
+    // The column is wider when the lyrics are shown too: the cover stays at 200 px, in the middle.
+    function test_sideCoverStopsGrowingAndIsCentred() {
+        module.width = 280
+        module.side = true
+        wait(50)
+        compare(module.coverSize, 200)
+        compare(module.cover.width, 200)
+        compare(module.cover.x, Math.round((module.panel.width - 200) / 2))
+    }
+
     function test_sidePanelStaysShortWithLongTags() {
         module.width = 220
         module.side = true

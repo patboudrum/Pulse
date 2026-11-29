@@ -124,6 +124,11 @@ Item {
     // The bottom edge is two thirds of the margin (12 → 8).
     implicitHeight: zoneY("") + Math.round(margin * 2 / 3)
 
+    // The least width at which the transport and the buttons of the module row do not overlap (the window's minimum
+    // follows it, `Main.qml`): side by side, or one above the other when the skin stacks them.
+    readonly property int minimumWidth: 2 * margin + 8
+        + (buttonsStacked ? Math.max(transport.implicitWidth, modes.implicitWidth) : transport.implicitWidth + modes.implicitWidth)
+
     // How much taller than with the default arrangement: the window follows (Main.qml).
     readonly property int layoutExtra: implicitHeight - (12 + 100 + 6 + 20 + 2 + 22 + 2 + transport.implicitHeight + 8)
 
@@ -463,7 +468,7 @@ Item {
             x: root.buttonsStacked ? Math.round((parent.width - width) / 2) : parent.width - width
             y: root.buttonsStacked ? transport.implicitHeight + 2 : 0
 
-            // Show / hide the playlist, the equaliser, the library and the album art (the header strip of each has the same close button).
+            // Show / hide the playlist, the equaliser, the library, the album art and the lyrics (the header strip of each has the same close button).
             IconButton {
                 iconName: "list-music"
                 accessibleName: qsTr("Playlist")
@@ -497,6 +502,15 @@ Item {
                 checkable: true
                 active: Settings.albumArtVisible
                 onClicked: Settings.albumArtVisible = !Settings.albumArtVisible
+            }
+
+            IconButton {
+                iconName: "align-center"
+                accessibleName: qsTr("Lyrics")
+                shortcutText: root.actions.lyrics.shortcutText
+                checkable: true
+                active: Settings.lyricsVisible
+                onClicked: Settings.lyricsVisible = !Settings.lyricsVisible
             }
 
             IconButton {

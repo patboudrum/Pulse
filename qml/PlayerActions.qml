@@ -18,7 +18,7 @@ Item {
     readonly property real seekStep: 5       // seconds
     readonly property real volumeStep: 0.05  // knob position
     readonly property bool hasTracks: PlayerController.hasMedia || PlayerController.queueLength > 0
-    // The modules (equalizer, playlist, library, album art) exist in the stacked window and in their own windows (detached): the
+    // The modules (equalizer, playlist, library, album art, lyrics) exist in the stacked window and in their own windows (detached): the
     // mini-player has none.
     readonly property bool stacked: Settings.layoutMode !== "mini"
     // The layout the mini-player goes back to: the last one that was not the mini-player.
@@ -72,10 +72,12 @@ Item {
     property alias playlist: playlistAction
     property alias library: libraryAction
     property alias albumArt: albumArtAction
+    property alias lyrics: lyricsAction
     property alias shadeEqualizer: shadeEqualizerAction
     property alias shadePlaylist: shadePlaylistAction
     property alias shadeLibrary: shadeLibraryAction
     property alias shadeAlbumArt: shadeAlbumArtAction
+    property alias shadeLyrics: shadeLyricsAction
     property alias miniPlayer: miniPlayerAction
     property alias detached: detachedAction
     property alias minimize: minimizeAction
@@ -271,6 +273,15 @@ Item {
         enabled: root.stacked
         onToggled: Settings.albumArtVisible = checked
     }
+    PulseAction {
+        id: lyricsAction
+        text: qsTr("Lyrics")
+        shortcut: "Alt+Y"
+        checkable: true
+        checked: Settings.lyricsVisible
+        enabled: root.stacked
+        onToggled: Settings.lyricsVisible = checked
+    }
     // "Shade" = roll the module up to its header strip. Nothing to roll up while the module is hidden.
     PulseAction {
         id: shadeEqualizerAction
@@ -303,6 +314,14 @@ Item {
         checked: Settings.albumArtShaded
         enabled: root.stacked && Settings.albumArtVisible
         onToggled: Settings.albumArtShaded = checked
+    }
+    PulseAction {
+        id: shadeLyricsAction
+        text: qsTr("Roll up the lyrics")
+        checkable: true
+        checked: Settings.lyricsShaded
+        enabled: root.stacked && Settings.lyricsVisible
+        onToggled: Settings.lyricsShaded = checked
     }
     // The player as a strip, and back. `Main.qml` changes the window when `Settings.layoutMode` changes.
     PulseAction {

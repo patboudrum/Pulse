@@ -10,7 +10,7 @@ endif()
 # The component under test is copied next to the test (QML finds siblings by directory, as in the app).
 configure_file("${PROJECT_SOURCE_DIR}/qml/PulseSlider.qml" "${CMAKE_CURRENT_BINARY_DIR}/PulseSlider.qml" COPYONLY)
 foreach(qml_file PlayerActions PlayerMenuBar PulseAction PulseMenu PulseMenuBarItem PulseMenuItem PulseMenuSeparator
-        EqualizerModule PlaylistModule LibraryModule LibraryPane AlbumArtModule CoverImage ModuleHeader ModuleDock DetachedWindow GlassPanel ResizeHandles PulseTextButton PulseToolTip PulseDialog SkinsDialog IconButton Icon)
+        EqualizerModule PlaylistModule LibraryModule LibraryPane AlbumArtModule LyricsModule CoverImage ModuleHeader ModuleDock DetachedWindow GlassPanel ResizeHandles PulseTextButton PulseToolTip PulseDialog SkinsDialog IconButton Icon)
     configure_file("${PROJECT_SOURCE_DIR}/qml/${qml_file}.qml" "${CMAKE_CURRENT_BINARY_DIR}/${qml_file}.qml" COPYONLY)
 endforeach()
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tst_pulseslider.qml" "${CMAKE_CURRENT_BINARY_DIR}/tst_pulseslider.qml" COPYONLY)
@@ -83,3 +83,10 @@ add_test(NAME test_qml_albumartmodule
             -input "${CMAKE_CURRENT_BINARY_DIR}/tst_albumartmodule.qml"
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 set_tests_properties(test_qml_albumartmodule PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/tst_lyricsmodule.qml" "${CMAKE_CURRENT_BINARY_DIR}/tst_lyricsmodule.qml" COPYONLY)
+add_test(NAME test_qml_lyricsmodule
+    COMMAND "${PULSE_QMLTESTRUNNER}" -import "${CMAKE_CURRENT_SOURCE_DIR}/imports"
+            -input "${CMAKE_CURRENT_BINARY_DIR}/tst_lyricsmodule.qml"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(test_qml_lyricsmodule PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

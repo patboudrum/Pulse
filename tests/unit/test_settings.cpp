@@ -32,6 +32,7 @@ private slots:
     void libraryModuleIsHiddenByDefaultAndRemembered();
     void libraryWatchingIsOnByDefaultAndRemembered();
     void albumArtModuleIsHiddenByDefaultAndRemembered();
+    void lyricsModuleIsHiddenByDefaultAndRemembered();
     void moduleOrderIsPersisted();
     void moduleOrderIsAlwaysValid();
     void layoutModeIsPersistedAndValidated();
@@ -536,43 +537,72 @@ void TestSettings::albumArtModuleIsHiddenByDefaultAndRemembered() {
     QVERIFY(!broken.albumArtShaded());
 }
 
+void TestSettings::lyricsModuleIsHiddenByDefaultAndRemembered() {
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QVERIFY(!settings.lyricsVisible());
+        QVERIFY(!settings.lyricsShaded());
+        QSignalSpy visible(&settings, &Settings::lyricsVisibleChanged);
+        QSignalSpy shaded(&settings, &Settings::lyricsShadedChanged);
+        settings.setLyricsVisible(true);
+        settings.setLyricsVisible(true);
+        settings.setLyricsShaded(true);
+        QCOMPARE(visible.count(), 1);
+        QCOMPARE(shaded.count(), 1);
+    }
+    Settings reloaded(pathIn(dir));
+    QVERIFY(reloaded.lyricsVisible());
+    QVERIFY(reloaded.lyricsShaded());
+
+    QTemporaryDir other;
+    writeFile(other.filePath(QStringLiteral("pulse.ini")),
+              "[layout]\nlyricsVisible=maybe\nlyricsShaded=2\n");
+    Settings broken(pathIn(other));
+    QVERIFY(!broken.lyricsVisible());
+    QVERIFY(!broken.lyricsShaded());
+}
+
 void TestSettings::moduleOrderIsPersisted() {
     QTemporaryDir dir;
     {
         Settings settings(pathIn(dir));
         QCOMPARE(settings.moduleOrder(),
-                 (QStringList{"equalizer", "playlist", "library", "albumart"})); // fresh install
+                 (QStringList{"equalizer", "playlist", "library", "albumart", "lyrics"})); // fresh install
         QSignalSpy spy(&settings, &Settings::moduleOrderChanged);
-        settings.setModuleOrder({"albumart", "library", "playlist", "equalizer"});
-        settings.setModuleOrder({"albumart", "library", "playlist", "equalizer"});
+        settings.setModuleOrder({"lyrics", "albumart", "library", "playlist", "equalizer"});
+        settings.setModuleOrder({"lyrics", "albumart", "library", "playlist", "equalizer"});
         QCOMPARE(spy.count(), 1);
     }
     Settings reloaded(pathIn(dir));
-    QCOMPARE(reloaded.moduleOrder(), (QStringList{"albumart", "library", "playlist", "equalizer"}));
+    QCOMPARE(reloaded.moduleOrder(),
+             (QStringList{"lyrics", "albumart", "library", "playlist", "equalizer"}));
 }
 
 void TestSettings::moduleOrderIsAlwaysValid() {
     // Unknown and repeated ids are dropped, missing ones come last in the default order.
-    const QStringList standard{"equalizer", "playlist", "library", "albumart"};
+    const QStringList standard{"equalizer", "playlist", "library", "albumart", "lyrics"};
     QCOMPARE(Settings::sanitizedModuleOrder({}), standard);
     QCOMPARE(Settings::sanitizedModuleOrder({"playlist"}),
-             (QStringList{"playlist", "equalizer", "library", "albumart"}));
+             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
     QCOMPARE(Settings::sanitizedModuleOrder({"x", "playlist", "playlist", "equalizer", "y"}),
-             (QStringList{"playlist", "equalizer", "library", "albumart"}));
+             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
     QCOMPARE(Settings::sanitizedModuleOrder({"Playlist"}), standard);
     // A file written before the library existed knows two modules, one written before the album art
-    // three: the new ones go last.
+    // three, before the lyrics four: the new ones go last.
     QCOMPARE(Settings::sanitizedModuleOrder({"playlist", "equalizer"}),
-             (QStringList{"playlist", "equalizer", "library", "albumart"}));
+             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
     QCOMPARE(Settings::sanitizedModuleOrder({"library", "playlist", "equalizer"}),
-             (QStringList{"library", "playlist", "equalizer", "albumart"}));
+             (QStringList{"library", "playlist", "equalizer", "albumart", "lyrics"}));
+    QCOMPARE(Settings::sanitizedModuleOrder({"library", "playlist", "equalizer", "albumart"}),
+             (QStringList{"library", "playlist", "equalizer", "albumart", "lyrics"}));
 
     // A hand-edited file cannot break the order either.
     QTemporaryDir dir;
     writeFile(dir.filePath(QStringLiteral("pulse.ini")),
               "[layout]\nmoduleOrder=playlist, bogus, playlist\n");
     Settings settings(pathIn(dir));
-    QCOMPARE(settings.moduleOrder(), (QStringList{"playlist", "equalizer", "library", "albumart"}));
+    QCOMPARE(settings.moduleOrder(), (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
     settings.setModuleOrder({"nonsense"});
     QCOMPARE(settings.moduleOrder(), standard);
 }
@@ -676,7 +706,7 @@ void TestSettings::detachedModeAndTheModuleWindowsAreRemembered() {
     using pulse::settings::WindowPlacement;
     QCOMPARE(Settings::layoutModes(), (QStringList{"stacked", "mini", "detached"}));
     QCOMPARE(Settings::placementKeys(), (QStringList{"stacked", "mini", "detached", "equalizer",
-                                                     "playlist", "library", "albumart"}));
+                                                     "playlist", "library", "albumart", "lyrics"}));
 
     QTemporaryDir dir;
     const WindowPlacement player{QStringLiteral("DP-1"), QPoint(40, 30), QSize(520, 600)};

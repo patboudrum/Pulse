@@ -71,7 +71,7 @@ public:
     void setPositioning(bool positioning);
 
     /// Puts @p window in the group under @p id ("player", "equalizer", "playlist", "library",
-    /// "albumart"). A window already there under that id is replaced.
+    /// "albumart", "lyrics"). A window already there under that id is replaced.
     Q_INVOKABLE void add(const QString& id, QWindow* window);
     /// Takes the window out (a pending placement is written first).
     Q_INVOKABLE void remove(const QString& id);
