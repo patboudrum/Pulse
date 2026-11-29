@@ -153,15 +153,34 @@ jobs:
       # Starts the packaged executable alone and lets it run for a few seconds: a missing DLL or a
       # start-up crash ends the process at once (e.g. exit code 0xC0000135), a healthy start keeps it
       # running. (`--version` cannot be used: on Windows Qt shows it in a message box and waits.)
+      # Qt's messages are forced to stderr and captured so that the reason of a failure is published.
       - name: Smoke test (start pulse.exe, it must stay up)
         timeout-minutes: 3
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist/Pulse/pulse.exe" -PassThru
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $env:QT_FORCE_STDERR_LOGGING = "1"
+          $env:QML_IMPORT_TRACE = "1"
+          $p = Start-Process -FilePath "dist/Pulse/pulse.exe" -PassThru `
+                 -RedirectStandardError smoke/stderr.txt -RedirectStandardOutput smoke/stdout.txt
           Start-Sleep -Seconds 10
           if ($p.HasExited) {
-            Write-Output "::error title=Smoke test::pulse.exe exited by itself with code $($p.ExitCode)"
-            throw "pulse.exe exited with code $($p.ExitCode)"
+            $code = $p.ExitCode
+            Get-Content smoke/stderr.txt -ErrorAction SilentlyContinue | Select-Object -Last 60
+            $lines = Get-Content smoke/stderr.txt -ErrorAction SilentlyContinue |
+                     Where-Object { $_ -match "module|import|plugin|not installed|error|failed|cannot|qrc:" -and $_ -notmatch "^QQmlImportDatabase::addImportPath|trace" } |
+                     Select-Object -First 8
+            foreach ($l in $lines) { Write-Output "::error title=Smoke test log::$($l.Substring(0, [Math]::Min($l.Length, 500)))" }
+            Write-Output "::error title=Smoke test::pulse.exe exited by itself with code $code"
+            exit 1
           }
           "pulse.exe is running (pid $($p.Id)), stopping it"
           Stop-Process -Id $p.Id -Force
+
+      - name: Upload the smoke test logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-logs
+          path: smoke/
+          if-no-files-found: ignore

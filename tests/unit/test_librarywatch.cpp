@@ -58,13 +58,14 @@ struct Library {
         return true;
     }
     /// A track; @p missing flags it as gone.
-    qint64 add(const QString& path, const QString& title, const QString& artist, qint64 durationMs,
-               qint64 size = 1000, bool missing = false, const QString& album = QString(u""_s)) {
+    qint64 add(const QString& trackPath, const QString& title, const QString& artist,
+               qint64 durationMs, qint64 size = 1000, bool missing = false,
+               const QString& album = QString(u""_s)) {
         QSqlQuery query(db.database());
         query.prepare(
             u"INSERT INTO tracks(folder_id, path, size_bytes, mtime_ms, title, artist, "
             "album, duration_ms, added_at, missing) VALUES (1, ?, ?, 1, ?, ?, ?, ?, 5, ?)"_s);
-        query.addBindValue(path);
+        query.addBindValue(trackPath);
         query.addBindValue(size);
         query.addBindValue(title);
         query.addBindValue(artist);
