@@ -67,7 +67,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Point the CMake presets at the runner's vcpkg (dependencies: vcpkg.json)
+      - name: Point the CMake presets at the runner's vcpkg (dependencies from vcpkg.json)
         shell: bash
         run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
 
