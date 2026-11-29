@@ -31,7 +31,7 @@ sudo dnf install taglib-devel libavformat-free-devel libavcodec-free-devel libsw
 ```
 
 Fedora's own `ffmpeg-free` libraries already decode every supported format (checked: Vorbis, Opus, AAC, MP3, FLAC, WMA, ALAC, APE, WavPack).
-If [RPM Fusion](https://rpmfusion.org)'s `ffmpeg-libs` is installed instead, use its `ffmpeg-devel` (the two sets of packages conflict). On Debian/Ubuntu: `libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libtag1-dev zlib1g-dev pkg-config`.
+If [RPM Fusion](https://rpmfusion.org)'s `ffmpeg-libs` is installed instead, use its `ffmpeg-devel` (the two sets of packages conflict). On Debian/Ubuntu: `libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libtag1-dev zlib1g-dev pkg-config`. **TagLib 2 is required** (embedded cover art): Ubuntu 24.04 only ships 1.13, so build TagLib 2.x from source there, as the CI does (`.github/workflows/ci.yml`).
 
 Without KF6 WindowSystem the application still builds and runs, with an opaque (non-blurred) window background.
 
@@ -54,9 +54,13 @@ commands from a "x64 Native Tools Command Prompt for VS 2022" or pass `-DCMAKE_P
 ## Windows test build (no toolchain needed)
 
 The **Windows package** GitHub Actions workflow builds PULSE on a Windows runner and publishes a
-self-contained folder (Qt and FFmpeg DLLs included). Open the repository's *Actions* tab, pick
-*Windows package* (*Run workflow* to start one by hand; it also runs on every push to `main`), then
-download the `Pulse-windows-x64` artifact from the run page, unzip it and run `pulse.exe`.
+self-contained folder (Qt, FFmpeg and TagLib DLLs included). Open the repository's *Actions* tab, pick
+*Windows package* (*Run workflow* starts one by hand; it also runs on every push to `main`), open a
+green run and download the `Pulse-windows-x64` artifact at the bottom of its page (a GitHub login is
+needed). It is a zip containing a second zip: unzip both, keep the whole `Pulse` folder together and
+run `Pulse\pulse.exe`. The executable is not signed, so Windows SmartScreen may warn: *More info* then
+*Run anyway*. The workflow checks that the application starts and stays up, not what it looks like.
+If something fails, the failing step publishes its errors as annotations on the run page.
 
 ## Run
 
