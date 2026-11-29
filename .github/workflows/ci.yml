@@ -7,6 +7,9 @@ on:
 
 env:
   QT_VERSION: "6.8.*"
+  # Ubuntu 24.04 only ships TagLib 1.13; embedded pictures need TagLib >= 2 (complexProperties).
+  TAGLIB_VERSION: "v2.3.2"
+  TAGLIB_PREFIX: /opt/taglib
 
 jobs:
   format:
@@ -61,7 +64,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libegl1 libvulkan-dev \
-            pkg-config libavformat-dev libavcodec-dev libswresample-dev libavutil-dev libtag1-dev zlib1g-dev
+            pkg-config libavformat-dev libavcodec-dev libswresample-dev libavutil-dev zlib1g-dev
+
+      - name: Build TagLib 2 from source (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          git clone --depth 1 --branch "$TAGLIB_VERSION" --recurse-submodules --shallow-submodules \
+            https://github.com/taglib/taglib.git "$RUNNER_TEMP/taglib"
+          cmake -S "$RUNNER_TEMP/taglib" -B "$RUNNER_TEMP/taglib-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF \
+            -DCMAKE_INSTALL_PREFIX="$TAGLIB_PREFIX"
+          cmake --build "$RUNNER_TEMP/taglib-build"
+          sudo "$(command -v cmake)" --install "$RUNNER_TEMP/taglib-build"
+          echo "PKG_CONFIG_PATH=$TAGLIB_PREFIX/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$TAGLIB_PREFIX/lib" >> "$GITHUB_ENV"
 
       - name: Set up MSVC environment
         if: runner.os == 'Windows'

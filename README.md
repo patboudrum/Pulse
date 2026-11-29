@@ -18,7 +18,7 @@ glassmorphism look, smooth gradient spectrum analyzer, graphic equalizer, playli
 | Compiler | GCC 13+ or Clang 17+ | MSVC 2022 (Visual Studio 17.8+) |
 | CMake | 3.24+ | 3.24+ |
 | Qt | 6.8+ (`qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel`) | 6.8+ (MSVC 2022 64-bit kit) |
-| Dependencies | [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` set; installs miniaudio and KissFFT from `vcpkg.json`) + system FFmpeg ≥ 6.1 and TagLib ≥ 1.13 (see below) | vcpkg (`VCPKG_ROOT` set; also builds FFmpeg and TagLib from `vcpkg.json`) |
+| Dependencies | [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` set; installs miniaudio and KissFFT from `vcpkg.json`) + system FFmpeg ≥ 6.1 and TagLib ≥ 2.0 (see below) | vcpkg (`VCPKG_ROOT` set; also builds FFmpeg and TagLib from `vcpkg.json`) |
 | Optional | Ninja, clang-format, clang-tidy | Ninja (bundled with Visual Studio) |
 | Optional (blur) | `kf6-kwindowsystem-devel` (KWin background blur) | none (DWM acrylic, Windows 11 22H2+) |
 
