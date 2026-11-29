@@ -41,7 +41,8 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Restore the vcpkg binary cache
-        uses: actions/cache@v4
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: vcpkg-win-${{ hashFiles('vcpkg.json') }}
@@ -57,6 +58,15 @@ jobs:
       # strict one (tests and warnings as errors).
       - name: Configure (Release, tests off - the CI workflow runs them)
         run: cmake --preset ci -DPULSE_BUILD_TESTS=OFF -DPULSE_WARNINGS_AS_ERRORS=OFF
+
+      # Saved right after the configure step, even when a later step fails: the dependencies (FFmpeg
+      # especially) take ~15 minutes to build and must not be rebuilt after every failed build.
+      - name: Save the vcpkg binary cache
+        if: ${{ always() && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}
 
       - name: Build
         shell: bash

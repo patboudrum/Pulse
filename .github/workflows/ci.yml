@@ -10,6 +10,8 @@ env:
   # Ubuntu 24.04 only ships TagLib 1.13; embedded pictures need TagLib >= 2 (complexProperties).
   TAGLIB_VERSION: "v2.3.2"
   TAGLIB_PREFIX: /opt/taglib
+  # vcpkg binary cache (Windows leg; shared with the "Windows package" workflow).
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
 
 jobs:
   format:
@@ -83,12 +85,30 @@ jobs:
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      - name: Restore the vcpkg binary cache
+        id: vcpkg-cache
+        if: runner.os == 'Windows'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-win-
+
       - name: Point the CMake presets at the runner's vcpkg (dependencies from vcpkg.json)
         shell: bash
-        run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
 
       - name: Configure
         run: cmake --preset ci
+
+      - name: Save the vcpkg binary cache
+        if: ${{ always() && runner.os == 'Windows' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}
 
       - name: Build
         shell: bash
