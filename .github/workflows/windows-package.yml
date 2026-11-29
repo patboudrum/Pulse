@@ -118,12 +118,18 @@ jobs:
         run: |
           $stage = "dist/Pulse"
           Get-ChildItem $stage -Recurse -File | ForEach-Object { $_.FullName.Substring((Resolve-Path $stage).Path.Length + 1) } | Sort-Object
+          # Searched by file name anywhere under the folder: windeployqt puts the QML modules in qml/,
+          # the plugins in platforms/, sqldrivers/, imageformats/...
           $missing = @()
           foreach ($pattern in "pulse.exe", "Qt6Core.dll", "Qt6Quick.dll", "Qt6Svg.dll",
-                               "platforms/qwindows.dll", "sqldrivers/qsqlite.dll",
-                               "imageformats/qsvg.dll", "QtQuick/Controls/Basic/qtquickcontrols2basicstyleplugin.dll",
+                               "qwindows.dll", "qsqlite.dll", "qsvg.dll",
                                "avcodec-*.dll", "avformat-*.dll", "swresample-*.dll", "tag.dll") {
-            if (-not (Get-ChildItem (Join-Path $stage $pattern) -ErrorAction SilentlyContinue)) { $missing += $pattern }
+            if (-not (Get-ChildItem $stage -Recurse -File -Filter $pattern -ErrorAction SilentlyContinue)) { $missing += $pattern }
+          }
+          # The QtQuick.Controls.Basic QML module (every control of the UI uses it); its plugin file name varies.
+          if (-not (Get-ChildItem $stage -Recurse -File -Filter qmldir |
+                    Where-Object { $_.FullName -match '[\\/]Controls[\\/]Basic[\\/]qmldir$' })) {
+            $missing += "QtQuick/Controls/Basic (qmldir)"
           }
           if ($missing) {
             Write-Output "::error title=Package incomplete::Missing from the package: $($missing -join ', ')"
