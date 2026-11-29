@@ -1,6 +1,6 @@
 # PULSE — Architecture
 
-> Living document, updated at the end of each phase. Current state: **phase 9.2** (local lyrics: tags, `.lrc`, `.txt`, Lyrics module; before it, 9.1: covers).
+> Living document, updated at the end of each phase. Current state: **phase 9.3** (opt-in online lookup of lyrics and covers; before it, 9.2: local lyrics, 9.1: covers).
 
 ## 1. Stack
 
@@ -11,6 +11,7 @@
 | Audio (step 2) | miniaudio via vcpkg (WASAPI / PipeWire-Pulse) — since 2.1; FFmpeg decoding (dynamic link) + TagLib tags — since 2.2; custom biquad EQ — since 4.1; KissFFT (via vcpkg) for the spectrum — since 2.5 |
 | Tags | TagLib — tags and audio properties since 2.2 / 8.2; embedded pictures (`complexProperties("PICTURE")`, TagLib ≥ 2.0) since 9.1 |
 | Lyrics (step 9.2) | TagLib reads USLT / SYLT and the generic `LYRICS` property; `.lrc` / `.txt` read with Qt Core (own text-encoding guess, cp1252 table); `LyricsController` reads on one pool thread, only while the module is shown |
+| Online lookup (step 9.3) | Qt Network (`QNetworkAccessManager`, only inside `pulse_online`, made at the first request): LRCLIB for lyrics, MusicBrainz + Cover Art Archive for covers; **off by default**, two switches in Options ▸ Online lookup; answers cached as small JSON files; tests use a web server on this machine |
 | Covers (step 9) | `QImageReader` / `QImage` (Qt Gui) decode and scale; thumbnails cached as JPEG / PNG files + a small binary index in the user's cache directory; served to QML by an asynchronous `QQuickImageProvider` — since 9.1 |
 | Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2), duplicate index since 8.5 (migration 3) |
 | OS integration (planned, step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (MPRIS2), WinRT (SMTC), SNI tray |
@@ -37,12 +38,13 @@ src/playback/    playing order: next/previous, shuffle, repeat, Qt-free     [exi
 src/playlist/    files/folders/playlist files → ordered list of audio files; M3U/M3U8/PLS read + write (Qt Core)  [exists: MediaFiles, PlaylistFile]
                  (the list itself is in PlayerController, its view in src/ui/PlaylistModel)
 src/library/     SQLite database: schema, migrations, connection, folder scanner, queries, full-text search, play counter (Qt Core + Sql; tags via pulse_metadata); later covers, lyrics  [exists: LibrarySchema, LibraryDatabase, FolderScan, LibraryFolders, LibraryScanner, LibraryQuery, LibraryPlays, LibraryMissing, FolderWatcher; step 8, 9]
+src/online/      online lookup (opt-in): requests + answers (OnlineLookup), disk cache (OnlineCache), the only network client (OnlineClient)  (Qt Core + Network)  [exists; step 9.3]
 src/lyrics/      lyrics lookup and parsing: `.lrc` (synchronised) / tags (SYLT, USLT…) / `.txt` (Qt Core; tags via pulse_metadata)  [exists: Lyrics (findLyrics, parseLrc, parsePlain, decodeText); step 9.2]
 src/cover/       cover lookup (tags, then cover.jpg / folder.jpg / front.png next to the file) + disk cache of thumbnails (Qt Core + Gui; tags via pulse_metadata)  [exists: CoverStore; step 9.1]
 src/skins/       theme tokens, skin manifest, safe package reader (folder / .pulseskin zip), catalog + fallback  [exists: ThemeTokens, SkinLayout, SkinManifest, SkinPackage, ZipArchive, SkinLoader (SkinCatalog)]
 src/settings/    preferences and persistence (QML module "Pulse.Settings")  [exists: Settings]
 src/platform/    IWindowEffects + linux/ (KWin) + windows/ (DWM) + null     [exists, grows in step 10]
-src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, CoverImageProvider (+ `Covers`), LyricsController (+ `LyricsModel`), DisplayFormat, Fonts]
+src/ui/          C++ view-models exposed to QML (module "Pulse.Ui")         [exists: WindowChrome, Theme, SkinManager, LanguageManager, PlayerController, PlaylistModel, PlaylistPersistence, LibraryController, LibraryModels, CoverImageProvider (+ `Covers`), LyricsController (+ `LyricsModel`), OnlineCoverController (`OnlineCover`), DisplayFormat, Fonts]
 qml/             QML components (flat): Main, TitleBar, PlayerModule, EqualizerModule, ModuleHeader, IconButton, ... [exists]
 resources/       translations/ (pulse_fr.ts), icons/lucide/ (SVG), fonts/ (Inter, JetBrains Mono; OFL) [exists]
 skins/           built-in skins (docs/skin-template = the model)            [exists: pulse-glass-dark, pulse-neon, pulse-light, pulse-retro]
@@ -309,6 +311,27 @@ Settings.lyricsVisible / lyricsShaded ─▶ Main.qml: stacked = the side column
 ```
 - `pulse_lyrics` is plain functions on strings and files (no QObject, no QML): MPRIS (10.2) could publish the text from it. The controller is the only Quick-aware piece.
 - Nothing is read until the module is open: a hidden module costs no tag read per track. Answers are generation-stamped; the controller waits for its pool in its destructor.
+
+### Online lookup of lyrics and covers (phase 9.3, ADR-0043)
+```
+Settings.onlineLyrics / onlineCovers  (off by default; written only by OnlineConsentDialog's "Turn on", or off from the menu)
+   ─▶ main.cpp ─▶ LyricsController::setOnlineEnabled · OnlineCoverController::setOnlineEnabled
+        both also need: a view looking (module shown, not rolled up) and a service (OnlineClient*, OnlineCache*) -- `onlineWanted()`
+
+lyrics  LyricsController::lookUp  (pool thread: findLyrics = the 6 local steps; none + online + canSearchLyrics ─▶ OnlineCache::lyrics)
+          Found(cache) ─▶ lyrics (Source::Online)   NotFound(cache, <7 d) ─▶ onlineState "notfound"   Miss ─▶ state "searching", timer 800 ms
+          timer ─▶ OnlineClient::fetchLyrics ─▶ GET lrclib /api/search?track_name&artist_name ─▶ parseLyricsSearch (same title+artist, ±3 s, synced first)
+          lyricsReady ─▶ OnlineCache::storeLyrics (Ok / NotFound only) ─▶ model.setLines · onlineState "" / "notfound" / "failed"
+cover   OnlineCoverController::lookUp  (pool thread: CoverStore::thumbnailFile = own cover? ─▶ nothing; else OnlineCache::cover + file still there?)
+          Miss ─▶ "searching", timer ─▶ OnlineClient::fetchCover ─▶ [1.1 s slot] GET musicbrainz /ws/2/release/?query=release:"…" AND artist:"…"
+          ─▶ parseReleaseSearch (score ≥ 80, same title; ≤ 3) ─▶ GET coverartarchive /release/<uuid>/front-500 (─▶ 307 ─▶ archive.org picture; 404 ─▶ next release)
+          coverReady ─▶ pool: CoverStore::addPicture (decode + thumbnail) ─▶ OnlineCache::storeCover ─▶ OnlineCover.url = file:<thumbnail>
+QML:  LyricsModule (states + footer "online (LRCLIB)") · AlbumArtModule ─ Binding { OnlineCover.enabled = visible && !shaded } · CoverImage { fallback: OnlineCover.url }
+      PlayerMenuBar Options ▸ Online lookup ─ onlineConsentRequested(kind) ─▶ Main.qml ─▶ OnlineConsentDialog.ask(kind)
+```
+- `OnlineClient` is the only place that talks to the network. It has no policy: callers check the user's switch. One `QNetworkAccessManager`, created at the first request. Per request: 15 s transfer timeout, a size limit enforced while the body arrives (abort), redirects `NoLessSafe` ≤ 5, no cookies, no cache, `User-Agent` + `Accept-Language: *` only. MusicBrainz requests are spaced by a slot counter (1.1 s). `cancel(id)` aborts the reply and the signal never comes; the destructor aborts everything silently.
+- The controllers are generation-stamped like `LyricsController` of 9.2; both cancel the request on track change, module hidden and switch off, and their destructors cancel before the pool is waited for. `main.cpp` declares the client and the cache **before** the controllers (the controllers talk to them while being destroyed).
+- Testability: the base URLs of the three services are `Endpoints` (constructor argument, defaults are the real https URLs); the tests point them at `tests/unit/FakeHttpServer.h`. Nothing in the tests, and nothing in a normal run, reaches the Internet unless a user turns a switch on.
 
 ### Internationalisation (phase 1.3)
 

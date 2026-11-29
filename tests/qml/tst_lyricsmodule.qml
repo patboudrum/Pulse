@@ -21,6 +21,8 @@ TestCase {
     function init() {
         PlayerController.hasMedia = true
         Lyrics.loading = false
+        Lyrics.onlineEnabled = false
+        Lyrics.onlineState = ""
         Lyrics.setLines([], false, "")
         Lyrics.calls = []
         module.shaded = false
@@ -211,6 +213,43 @@ TestCase {
         compare(shadeSpy.count, 1)
         mouseClick(module.moduleHeader.closeButton)
         compare(closeSpy.count, 1)
+    }
+
+    // Phase 9.3: the online lookup (off by default) and what the module says about it.
+    function test_withoutTheOnlineLookupTheHintPointsToIt() {
+        verify(module.hintLabel.text.indexOf("Online lookup") >= 0)
+        Lyrics.onlineEnabled = true
+        verify(module.hintLabel.text.indexOf("Online lookup") < 0)
+        verify(module.hintLabel.text.indexOf(".lrc") >= 0)
+    }
+
+    function test_saysItIsLookingOnline() {
+        Lyrics.onlineEnabled = true
+        Lyrics.onlineState = "searching"
+        compare(module.emptyLabel.text, "Looking for the lyrics online…")
+        verify(!module.hintLabel.visible)
+        Lyrics.onlineState = ""
+        compare(module.emptyLabel.text, "No lyrics found")
+    }
+
+    function test_saysWhyTheOnlineLookupFoundNothing() {
+        Lyrics.onlineEnabled = true
+        Lyrics.onlineState = "notfound"
+        compare(module.emptyLabel.text, "No lyrics found")
+        compare(module.hintLabel.text, "Not found online either.")
+        Lyrics.onlineState = "failed"
+        compare(module.hintLabel.text, "The online service could not be reached.")
+        Lyrics.onlineState = "untagged"
+        verify(module.hintLabel.text.indexOf("title and an artist") >= 0)
+        verify(module.hintLabel.visible)
+    }
+
+    function test_lyricsFoundOnlineSaySo() {
+        Lyrics.onlineEnabled = true
+        Lyrics.setLines(syncedLines, true, "online")
+        compare(module.sourceLabel.text, "Synchronized · online (LRCLIB)")
+        Lyrics.setLines([["a"], ["b"]], false, "online")
+        compare(module.sourceLabel.text, "Plain text · online (LRCLIB)")
     }
 
     function test_leavesTheBareKeysAlone() {

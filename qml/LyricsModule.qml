@@ -17,6 +17,8 @@ import Pulse.Ui
 //
 // Plain lyrics (a text without time stamps) are listed as written, and scroll like any list. A track without any says
 // so ("No lyrics found") and where they are looked for: the tags, a `.lrc` file or a `.txt` file next to the track.
+// When the user allowed it (Options ▸ Online lookup, off by default) a track without lyrics of its own is looked up on
+// the Internet: the module says it is looking, and, when it fails, why. Lyrics found there say so in the footer.
 //
 // The lyrics, the line being sung and where they came from are `Lyrics`' (`LyricsController`, which follows the player
 // and reads the files); the module owns no state. It tells `Lyrics` that it is looking (`enabled`) only while it is shown
@@ -63,9 +65,24 @@ Item {
         const kind = Lyrics.synced ? qsTr("Synchronized") : qsTr("Plain text")
         const from = Lyrics.source === "lrc" ? qsTr(".lrc file")
                    : Lyrics.source === "txt" ? qsTr(".txt file")
+                   : Lyrics.source === "online" ? qsTr("online (LRCLIB)")
                    : qsTr("tags")
         return kind + " · " + from
     }
+
+    // What the empty state adds under "No lyrics found".
+    readonly property string hintText: {
+        if (Lyrics.onlineState === "notfound")
+            return qsTr("Not found online either.")
+        if (Lyrics.onlineState === "failed")
+            return qsTr("The online service could not be reached.")
+        if (Lyrics.onlineState === "untagged")
+            return qsTr("Looking up lyrics online needs a title and an artist in the tags.")
+        if (!Lyrics.onlineEnabled)
+            return qsTr("Lyrics are read from the tags, or from a .lrc or .txt file next to the track. Options ▸ Online lookup can look them up on the Internet.")
+        return qsTr("Lyrics are read from the tags, or from a .lrc or .txt file next to the track.")
+    }
+    readonly property bool searchingOnline: Lyrics.onlineState === "searching"
 
     // For the tests.
     property alias moduleHeader: moduleHeader
@@ -215,7 +232,8 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: !root.hasTrack ? qsTr("No track loaded") : (Lyrics.loading ? "" : qsTr("No lyrics found"))
+                text: !root.hasTrack ? qsTr("No track loaded")
+                      : (Lyrics.loading ? "" : (root.searchingOnline ? qsTr("Looking for the lyrics online…") : qsTr("No lyrics found")))
                 color: Theme.textMuted
                 font.family: Theme.fontFamily
                 font.pixelSize: 13
@@ -223,10 +241,10 @@ Item {
             Text {
                 id: hintLabel
                 width: parent.width
-                visible: root.hasTrack && !Lyrics.loading
+                visible: root.hasTrack && !Lyrics.loading && !root.searchingOnline
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: qsTr("Lyrics are read from the tags, or from a .lrc or .txt file next to the track.")
+                text: root.hintText
                 color: Theme.textMuted
                 opacity: 0.7
                 font.family: Theme.fontFamily

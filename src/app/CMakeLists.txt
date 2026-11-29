@@ -21,6 +21,7 @@ set(PULSE_QML_FILES
     MarqueeText.qml
     MediaDropArea.qml
     MiniPlayer.qml
+    OnlineConsentDialog.qml
     ModuleDock.qml
     ModuleHeader.qml
     PlayerActions.qml
@@ -66,6 +67,7 @@ qt_add_translations(pulse
 target_link_libraries(pulse PRIVATE
     pulse::core
     pulse::cover
+    pulse::online
     pulse::playlist
     pulse::settings
     pulse_settingsplugin

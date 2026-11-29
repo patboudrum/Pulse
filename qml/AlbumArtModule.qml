@@ -20,7 +20,8 @@ import Pulse.Ui
 //   made taller and the picture grows with it.
 //
 // The picture is the one in the file's tags, or `cover.jpg` / `folder.jpg` / `front.png` next to it; a track without
-// one shows an empty frame that says so. It follows the player's loaded track (`PlayerController`); the module owns
+// one shows an empty frame that says so, or, when the user allowed it (Options ▸ Online lookup), the cover found on
+// the Internet (`OnlineCover`: it only looks while the module is shown). It follows the player's loaded track (`PlayerController`); the module owns
 // no state. In a window of its own (detached layout) it can be made taller, and the picture grows with it.
 //
 // A strip on top (`ModuleHeader`) names the module and rolls it up ("shade") or hides it, as in the other modules.
@@ -65,6 +66,20 @@ Item {
 
     implicitHeight: moduleHeader.implicitHeight + (shaded ? 0 : panel.height + 8)
 
+    // Only a module that is shown (and open) lets the controller look a cover up online (when that is allowed).
+    Binding {
+        target: OnlineCover
+        property: "enabled"
+        value: root.visible && !root.shaded
+    }
+
+    // What the empty frame says: no cover, and what the online lookup (when it is on) made of it.
+    readonly property string emptyText: path === "" ? ""
+        : OnlineCover.state === "searching" ? qsTr("Looking for the cover online…")
+        : OnlineCover.state === "failed" ? qsTr("No cover found (the online service could not be reached)")
+        : OnlineCover.state === "untagged" ? qsTr("No cover found (no album tag to look it up with)")
+        : qsTr("No cover found")
+
     ModuleHeader {
         id: moduleHeader
         anchors {
@@ -108,7 +123,8 @@ Item {
             path: root.path
             showIcon: true
             fillMode: Image.PreserveAspectFit
-            emptyText: root.path === "" ? "" : qsTr("No cover found")
+            fallback: OnlineCover.url
+            emptyText: root.emptyText
             // The loaded track changes: its cover is asked for again, never taken from Qt's cache.
             cache: false
         }

@@ -1,5 +1,6 @@
 #include "ui/LyricsController.h"
 
+#include "ui/OnlineTrack.h"
 #include "ui/PlayerController.h"
 
 #include <QJSEngine>
@@ -58,6 +59,9 @@ LyricsController::LyricsController(PlayerController& player, QObject* parent)
     : QObject(parent), m_player(player) {
     g_instance = this;
     m_pool.setMaxThreadCount(1); // one track at a time; a newer request makes an older answer stale
+    m_onlineTimer.setSingleShot(true);
+    m_onlineTimer.setInterval(kOnlineDelayMs);
+    connect(&m_onlineTimer, &QTimer::timeout, this, &LyricsController::searchOnline);
     connect(&m_player, &PlayerController::mediaChanged, this, &LyricsController::onMediaChanged);
     connect(&m_player, &PlayerController::positionChanged, this,
             &LyricsController::onPositionChanged);
@@ -70,6 +74,7 @@ LyricsController::~LyricsController() {
     }
     // The job posts its answer to this object: wait for it before any member goes.
     ++m_generation;
+    cancelOnline();
     m_pool.waitForDone();
 }
 
@@ -90,10 +95,62 @@ QString LyricsController::source() const {
         return QStringLiteral("tag");
     case lyrics::Source::TextFile:
         return QStringLiteral("txt");
+    case lyrics::Source::Online:
+        return QStringLiteral("online");
     case lyrics::Source::None:
         break;
     }
     return {};
+}
+
+QString LyricsController::onlineState() const {
+    switch (m_onlineState) {
+    case OnlineState::Searching:
+        return QStringLiteral("searching");
+    case OnlineState::NotFound:
+        return QStringLiteral("notfound");
+    case OnlineState::Failed:
+        return QStringLiteral("failed");
+    case OnlineState::Untagged:
+        return QStringLiteral("untagged");
+    case OnlineState::Off:
+        break;
+    }
+    return {};
+}
+
+void LyricsController::setOnlineService(online::OnlineClient* client,
+                                        const online::OnlineCache* cache) {
+    if (m_client != nullptr) {
+        cancelOnline();
+        disconnect(m_client, nullptr, this, nullptr);
+    }
+    m_client = client;
+    m_cache = cache;
+    if (m_client != nullptr) {
+        connect(m_client, &online::OnlineClient::lyricsReady, this,
+                &LyricsController::onOnlineReady);
+    }
+}
+
+void LyricsController::setOnlineEnabled(bool enabled) {
+    if (enabled == m_onlineEnabled) {
+        return;
+    }
+    m_onlineEnabled = enabled;
+    emit onlineEnabledChanged();
+    // Off: what came from the network goes, and nothing more is asked. On: the loaded track is
+    // looked up again, now with the service.
+    clear();
+    lookUp();
+}
+
+void LyricsController::cancelOnline() {
+    m_onlineTimer.stop();
+    if (m_onlineRequest != 0 && m_client != nullptr) {
+        m_client->cancel(m_onlineRequest);
+    }
+    m_onlineRequest = 0;
 }
 
 void LyricsController::setEnabled(bool enabled) {
@@ -104,6 +161,11 @@ void LyricsController::setEnabled(bool enabled) {
     emit enabledChanged();
     if (m_enabled) {
         lookUp();
+    } else if (m_onlineState == OnlineState::Searching) {
+        // A hidden module asks nothing: the request is given up (it starts again when it is shown).
+        cancelOnline();
+        m_onlineState = OnlineState::Off;
+        emit lyricsChanged();
     }
 }
 
@@ -123,7 +185,9 @@ void LyricsController::onPositionChanged() {
 
 void LyricsController::clear() {
     ++m_generation; // whatever is being looked up is for another track
-    const bool changed = m_loading || !m_lyrics.isEmpty();
+    cancelOnline();
+    const bool changed = m_loading || !m_lyrics.isEmpty() || m_onlineState != OnlineState::Off;
+    m_onlineState = OnlineState::Off;
     m_loading = false;
     m_lyrics = {};
     m_model.setLines({});
@@ -139,15 +203,29 @@ void LyricsController::reload() {
 }
 
 void LyricsController::lookUp() {
-    if (!m_enabled || m_path.isEmpty() || m_loading || !m_lyrics.isEmpty()) {
+    if (!m_enabled || m_path.isEmpty() || m_loading || !m_lyrics.isEmpty() ||
+        m_onlineState == OnlineState::Searching) {
         return;
     }
     m_loading = true;
     emit lyricsChanged();
     const quint64 generation = ++m_generation;
     const QString path = m_path;
-    m_pool.start([this, generation, path] {
-        lyrics::Lyrics found = lyrics::findLyrics(path);
+    // What is asked online is read here, where the player is; the thread only reads files.
+    const bool online = onlineWanted();
+    m_query = onlineQueryOf(m_player);
+    const online::TrackQuery query = m_query;
+    const online::OnlineCache* cache = m_cache;
+    m_pool.start([this, generation, path, online, query, cache] {
+        Found found;
+        found.lyrics = lyrics::findLyrics(path);
+        if (found.lyrics.isEmpty() && online && online::canSearchLyrics(query)) {
+            const online::OnlineCache::LyricsEntry entry = cache->lyrics(query);
+            found.cache = entry.state;
+            if (entry.state == online::OnlineCache::State::Found) {
+                found.lyrics = entry.lyrics;
+            }
+        }
         QMetaObject::invokeMethod(
             this,
             [this, generation, path, found = std::move(found)]() mutable {
@@ -157,15 +235,63 @@ void LyricsController::lookUp() {
     });
 }
 
-void LyricsController::adopt(quint64 generation, const QString& path, lyrics::Lyrics found) {
+void LyricsController::adopt(quint64 generation, const QString& path, Found found) {
     if (generation != m_generation || path != m_path) {
         return; // the track changed while the files were read
     }
     m_loading = false;
-    m_lyrics = std::move(found);
+    m_lyrics = std::move(found.lyrics);
     m_model.setLines(m_lyrics.lines);
+    m_onlineState = OnlineState::Off;
+    if (m_lyrics.isEmpty() && onlineWanted()) {
+        if (!online::canSearchLyrics(m_query)) {
+            m_onlineState = OnlineState::Untagged;
+        } else if (found.cache == online::OnlineCache::State::NotFound) {
+            m_onlineState = OnlineState::NotFound;
+        } else {
+            // Not before the track has stayed: skipping through a list asks nothing.
+            m_onlineState = OnlineState::Searching;
+            m_onlineTimer.start();
+        }
+    }
     emit lyricsChanged();
     updateActiveLine();
+}
+
+void LyricsController::searchOnline() {
+    if (m_onlineState != OnlineState::Searching || !onlineWanted() || m_onlineRequest != 0) {
+        return;
+    }
+    m_onlineRequest = m_client->fetchLyrics(m_query);
+}
+
+void LyricsController::onOnlineReady(quint64 id, const online::LyricsResult& result) {
+    if (id == 0 || id != m_onlineRequest) {
+        return; // the answer to a request that was given up
+    }
+    m_onlineRequest = 0;
+    if (m_cache != nullptr) {
+        m_cache->storeLyrics(m_query, result);
+    }
+    switch (result.status) {
+    case online::Status::Ok:
+        m_lyrics = result.lyrics;
+        m_model.setLines(m_lyrics.lines);
+        m_onlineState = OnlineState::Off;
+        break;
+    case online::Status::NotFound:
+        m_onlineState = OnlineState::NotFound;
+        break;
+    case online::Status::Failed:
+        m_onlineState = OnlineState::Failed;
+        break;
+    }
+    emit lyricsChanged();
+    updateActiveLine();
+}
+
+bool LyricsController::onlineWanted() const {
+    return m_onlineEnabled && m_client != nullptr && m_cache != nullptr;
 }
 
 void LyricsController::updateActiveLine() {

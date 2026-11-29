@@ -112,15 +112,21 @@ class Settings : public QObject {
     Q_PROPERTY(
         bool lyricsVisible READ lyricsVisible WRITE setLyricsVisible NOTIFY lyricsVisibleChanged)
     /// The lyrics module is "shaded": reduced to its header strip. Kept while it is hidden.
-    Q_PROPERTY(
-        bool lyricsShaded READ lyricsShaded WRITE setLyricsShaded NOTIFY lyricsShadedChanged)
+    Q_PROPERTY(bool lyricsShaded READ lyricsShaded WRITE setLyricsShaded NOTIFY lyricsShadedChanged)
     /// The watched folders are followed while PULSE runs: a file that appears, goes or is moved
     /// is picked up by the library without a manual rescan. On by default.
     Q_PROPERTY(bool libraryWatch READ libraryWatch WRITE setLibraryWatch NOTIFY libraryWatchChanged)
+    /// The lyrics of a track that has none of its own may be looked up online (LRCLIB): its title,
+    /// artist, album and length are sent. **Off by default**; only the user turns it on, in
+    /// Options ▸ Online lookup, after reading what is sent (ADR-0043).
+    Q_PROPERTY(bool onlineLyrics READ onlineLyrics WRITE setOnlineLyrics NOTIFY onlineLyricsChanged)
+    /// The cover of a track that has none may be looked up online (MusicBrainz, Cover Art Archive):
+    /// its album and artist are sent. **Off by default**, like `onlineLyrics`.
+    Q_PROPERTY(bool onlineCovers READ onlineCovers WRITE setOnlineCovers NOTIFY onlineCoversChanged)
 
     /// Top-to-bottom order of the stacked modules under the player, by id ("equalizer",
-    /// "playlist", "library", "albumart", "lyrics"). Always holds every known module exactly once: unknown or
-    /// repeated ids are dropped and the missing ones are appended in the default order.
+    /// "playlist", "library", "albumart", "lyrics"). Always holds every known module exactly once:
+    /// unknown or repeated ids are dropped and the missing ones are appended in the default order.
     Q_PROPERTY(
         QStringList moduleOrder READ moduleOrder WRITE setModuleOrder NOTIFY moduleOrderChanged)
 
@@ -150,8 +156,8 @@ public:
     /// The layout modes, default first: "stacked", "mini", "detached".
     static QStringList layoutModes();
     /// The windows whose placement is remembered: the layout modes (the main window), then the
-    /// modules ("equalizer", "playlist", "library", "albumart", "lyrics") that have a window of their own in
-    /// the detached mode.
+    /// modules ("equalizer", "playlist", "library", "albumart", "lyrics") that have a window of
+    /// their own in the detached mode.
     static QStringList placementKeys();
 
     /// @param filePath INI file to read and write (created on the first change).
@@ -228,6 +234,10 @@ public:
     void setAlbumArtVisible(bool visible);
     [[nodiscard]] bool albumArtShaded() const;
     void setAlbumArtShaded(bool shaded);
+    [[nodiscard]] bool onlineLyrics() const;
+    void setOnlineLyrics(bool online);
+    [[nodiscard]] bool onlineCovers() const;
+    void setOnlineCovers(bool online);
     [[nodiscard]] bool lyricsVisible() const;
     void setLyricsVisible(bool visible);
     [[nodiscard]] bool lyricsShaded() const;
@@ -269,6 +279,8 @@ signals:
     void libraryVisibleChanged();
     void libraryShadedChanged();
     void libraryWatchChanged();
+    void onlineLyricsChanged();
+    void onlineCoversChanged();
     void albumArtVisibleChanged();
     void albumArtShadedChanged();
     void lyricsVisibleChanged();
@@ -304,6 +316,8 @@ private:
     bool m_libraryVisible = false;
     bool m_libraryShaded = false;
     bool m_libraryWatch = true;
+    bool m_onlineLyrics = false;
+    bool m_onlineCovers = false;
     bool m_albumArtVisible = false;
     bool m_albumArtShaded = false;
     bool m_lyricsVisible = false;

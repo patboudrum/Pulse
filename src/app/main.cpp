@@ -2,6 +2,8 @@
 #include "core/AppInfo.h"
 #include "cover/CoverStore.h"
 #include "library/LibraryDatabase.h"
+#include "online/OnlineCache.h"
+#include "online/OnlineClient.h"
 #include "playlist/MediaFiles.h"
 #include "settings/EqualizerPresets.h"
 #include "settings/Settings.h"
@@ -13,6 +15,7 @@
 #include "ui/LanguageManager.h"
 #include "ui/LibraryController.h"
 #include "ui/LyricsController.h"
+#include "ui/OnlineCoverController.h"
 #include "ui/PlayerController.h"
 #include "ui/PlaylistModel.h"
 #include "ui/PlaylistPersistence.h"
@@ -136,9 +139,22 @@ int main(int argc, char* argv[]) {
     // plays through, so it is destroyed first (it stops its scanner thread then).
     pulse::ui::LibraryController library(player, pulse::library::LibraryDatabase::defaultPath());
 
-    // The lyrics of the loaded track (QML singleton `Lyrics`): looked for only while the Lyrics module is
-    // shown. Declared after the player, so it is destroyed first.
+    // The online services (lyrics from LRCLIB, covers from MusicBrainz / Cover Art Archive), and
+    // the cache of their answers. Both are idle: a request is only made when the user turned the
+    // lookup on (Options ▸ Online lookup; off by default) and a module needs something it does not
+    // have. The client makes its network object at the first request, so an installation that never
+    // turns the lookup on never touches the network. Declared before the controllers that use them,
+    // so they are destroyed after them (the controllers cancel their requests as they go).
+    pulse::online::OnlineClient onlineClient;
+    pulse::online::OnlineCache onlineCache(pulse::online::OnlineCache::defaultDirectory());
+
+    // The lyrics of the loaded track (QML singleton `Lyrics`): looked for only while the Lyrics
+    // module is shown. Declared after the player, so it is destroyed first.
     pulse::ui::LyricsController lyrics(player);
+    lyrics.setOnlineService(&onlineClient, &onlineCache);
+    lyrics.setOnlineEnabled(settings.onlineLyrics());
+    QObject::connect(&settings, &pulse::settings::Settings::onlineLyricsChanged, &lyrics,
+                     [&settings, &lyrics] { lyrics.setOnlineEnabled(settings.onlineLyrics()); });
 
     // The spectrum feed (QML singleton `Spectrum`): idle until a view sets `Spectrum.enabled`.
     // Declared after the player, so it is destroyed first.
@@ -183,7 +199,19 @@ int main(int argc, char* argv[]) {
     pulse::cover::CoverStore covers(pulse::cover::CoverStore::defaultDirectory());
     QThreadPool housekeeping;
     housekeeping.setMaxThreadCount(1);
-    housekeeping.start([&covers] { covers.trim(); });
+    housekeeping.start([&covers, &onlineCache] {
+        covers.trim();
+        onlineCache.trim();
+    });
+
+    // The cover of the loaded track fetched online when it has none (Album Art module only; see the
+    // lyrics above for what turns it on). After the store it writes to, so it goes first.
+    pulse::ui::OnlineCoverController onlineCover(player, covers);
+    onlineCover.setOnlineService(&onlineClient, &onlineCache);
+    onlineCover.setOnlineEnabled(settings.onlineCovers());
+    QObject::connect(
+        &settings, &pulse::settings::Settings::onlineCoversChanged, &onlineCover,
+        [&settings, &onlineCover] { onlineCover.setOnlineEnabled(settings.onlineCovers()); });
 
     QQmlApplicationEngine engine;
     // `image://pulse-cover/<id>`: the cover of an audio file (see `Covers.url` in QML).

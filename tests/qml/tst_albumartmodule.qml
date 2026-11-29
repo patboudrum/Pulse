@@ -24,6 +24,8 @@ TestCase {
         PlayerController.album = "A Night at the Opera"
         Covers.testImage = ""
         Covers.requested = []
+        OnlineCover.url = ""
+        OnlineCover.state = ""
         module.side = false
         module.width = 520
         module.shaded = false
@@ -58,6 +60,50 @@ TestCase {
         PlayerController.source = "/home/me/Music/queen/other.flac" // a new request, now answered
         tryVerify(function () { return module.cover.hasCover }, 5000)
         verify(module.cover.image.visible)
+    }
+
+    // Phase 9.3: the cover fetched online (when the user allowed it) fills in for a file that has none.
+    function test_theOnlineCoverFillsInForAFileWithoutOne() {
+        verify(!module.cover.hasCover)
+        OnlineCover.url = Qt.resolvedUrl("cover-red.png")
+        tryVerify(function () { return module.cover.hasCover }, 5000)
+        verify(module.cover.hasFallback)
+        verify(module.cover.fallbackImage.visible)
+        verify(!module.cover.image.visible)
+    }
+
+    function test_theFilesOwnCoverBeatsTheOnlineOne() {
+        Covers.testImage = Qt.resolvedUrl("cover-red.png")
+        PlayerController.source = "/home/me/Music/queen/own.flac"
+        OnlineCover.url = Qt.resolvedUrl("cover-red.png")
+        tryVerify(function () { return module.cover.hasOwnCover }, 5000)
+        verify(!module.cover.hasFallback)
+        verify(!module.cover.fallbackImage.visible)
+    }
+
+    function test_saysWhatTheOnlineLookupIsDoing() {
+        compare(module.cover.emptyText, "No cover found")
+        OnlineCover.state = "searching"
+        compare(module.cover.emptyText, "Looking for the cover online…")
+        OnlineCover.state = "failed"
+        verify(module.cover.emptyText.indexOf("could not be reached") >= 0)
+        OnlineCover.state = "untagged"
+        verify(module.cover.emptyText.indexOf("album tag") >= 0)
+        OnlineCover.state = "notfound"
+        compare(module.cover.emptyText, "No cover found")
+    }
+
+    function test_onlyAShownModuleLetsTheControllerLook() {
+        module.visible = true
+        module.shaded = false
+        compare(OnlineCover.enabled, true)
+        module.shaded = true
+        compare(OnlineCover.enabled, false)
+        module.shaded = false
+        module.visible = false
+        compare(OnlineCover.enabled, false)
+        module.visible = true
+        compare(OnlineCover.enabled, true)
     }
 
     function test_nothingLoadedShowsNoTrack() {

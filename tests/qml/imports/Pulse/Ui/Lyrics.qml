@@ -9,6 +9,9 @@ QtObject {
     property bool loading: false
     property bool synced: false
     property string source: ""
+    property bool onlineEnabled: false
+    // "", "searching", "notfound", "failed", "untagged"
+    property string onlineState: ""
     property int activeLine: -1
     readonly property bool found: model.count > 0
     readonly property int count: model.count

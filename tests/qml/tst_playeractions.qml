@@ -118,6 +118,32 @@ TestCase {
             titles.push(menuBar.itemAt(i).text)
         compare(titles, ["&File", "&Play", "&Options", "&View", "&Help"])
     }
+    // Phase 9.3: turning an online lookup on is asked first (the window opens the question); turning it off is not.
+    function test_onlineLookupIsAskedBeforeItIsTurnedOn() {
+        const asked = []
+        menuBar.onlineConsentRequested.connect(kind => asked.push(kind))
+        Settings.onlineLyrics = false
+        Settings.onlineCovers = false
+        compare(menuBar.onlineLyricsItem.marked, false)
+        menuBar.onlineLyricsItem.triggered()
+        menuBar.onlineCoversItem.triggered()
+        compare(asked, ["lyrics", "covers"])
+        // asking does not turn anything on: only the answer to the dialog does
+        compare(Settings.onlineLyrics, false)
+        compare(Settings.onlineCovers, false)
+    }
+    function test_onlineLookupTurnsOffWithoutAsking() {
+        const asked = []
+        menuBar.onlineConsentRequested.connect(kind => asked.push(kind))
+        Settings.onlineLyrics = true
+        Settings.onlineCovers = true
+        compare(menuBar.onlineLyricsItem.marked, true)
+        menuBar.onlineLyricsItem.triggered()
+        menuBar.onlineCoversItem.triggered()
+        compare(Settings.onlineLyrics, false)
+        compare(Settings.onlineCovers, false)
+        compare(asked, [])
+    }
     function test_shortcutLabels() {
         compare(actions.play.shortcutText, "X")
         compare(actions.seekForward.shortcutText, "→")

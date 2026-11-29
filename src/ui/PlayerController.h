@@ -118,6 +118,9 @@ public:
     [[nodiscard]] static double gainForVolume(double volume);
     [[nodiscard]] bool hasMedia() const { return m_engine->hasMedia(); }
     [[nodiscard]] QString source() const { return m_source; }
+    /// The tags of the loaded file as read (empty text where there are none), unlike `title()`,
+    /// which falls back to the file's name.
+    [[nodiscard]] const metadata::TrackMetadata& metadata() const { return m_meta; }
     [[nodiscard]] QString title() const;
     [[nodiscard]] QString artist() const;
     [[nodiscard]] QString album() const;

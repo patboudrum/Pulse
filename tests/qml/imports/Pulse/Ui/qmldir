@@ -12,3 +12,4 @@ singleton WindowGroup 1.0 WindowGroup.qml
 WindowChrome 1.0 WindowChrome.qml
 singleton Covers 1.0 Covers.qml
 singleton Lyrics 1.0 Lyrics.qml
+singleton OnlineCover 1.0 OnlineCover.qml

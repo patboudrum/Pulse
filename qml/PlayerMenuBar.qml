@@ -12,9 +12,16 @@ MenuBar {
     id: root
 
     required property PlayerActions actions
+    // Turning an online lookup ON is asked first (what is sent, to whom): the window opens the question
+    // (OnlineConsentDialog); turning it off needs none. `kind` is "lyrics" or "covers".
+    signal onlineConsentRequested(string kind)
     // Any menu (or submenu) open: bare-key shortcuts must leave the keys to it.
     readonly property bool menuOpen: fileMenu.opened || playMenu.opened || optionsMenu.opened
         || viewMenu.opened || helpMenu.opened
+
+    // For the tests.
+    property alias onlineLyricsItem: onlineLyricsItem
+    property alias onlineCoversItem: onlineCoversItem
 
     implicitHeight: 26
     padding: 0
@@ -106,6 +113,36 @@ MenuBar {
             text: qsTr("Watch library folders")
             marked: Settings.libraryWatch
             onTriggered: Settings.libraryWatch = !Settings.libraryWatch
+        }
+
+        // What may be looked up on the Internet. Both are off until the user says yes (a dialog says what is sent);
+        // nothing is ever sent otherwise.
+        PulseMenu {
+            id: onlineMenu
+            title: qsTr("Online lookup")
+
+            PulseMenuItem {
+                id: onlineLyricsItem
+                text: qsTr("Lyrics (LRCLIB)")
+                marked: Settings.onlineLyrics
+                onTriggered: {
+                    if (Settings.onlineLyrics)
+                        Settings.onlineLyrics = false
+                    else
+                        root.onlineConsentRequested("lyrics")
+                }
+            }
+            PulseMenuItem {
+                id: onlineCoversItem
+                text: qsTr("Covers (MusicBrainz)")
+                marked: Settings.onlineCovers
+                onTriggered: {
+                    if (Settings.onlineCovers)
+                        Settings.onlineCovers = false
+                    else
+                        root.onlineConsentRequested("covers")
+                }
+            }
         }
 
         // How the spectrum is computed (the analyzer is drawn in the player's display; View ▸ Visualization picks

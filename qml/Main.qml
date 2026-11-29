@@ -306,7 +306,7 @@ Window {
     PlayerActions {
         id: playerActions
         // Bare-key shortcuts leave the keys to an open menu or dialog.
-        suspended: menuBar.menuOpen || shortcutsDialog.visible || aboutDialog.visible || skinsDialog.visible || equalizer.popupOpen || playlist.popupOpen || library.popupOpen || albumArt.popupOpen || lyrics.popupOpen || saveDialog.visible || libraryFolderDialog.visible
+        suspended: menuBar.menuOpen || shortcutsDialog.visible || aboutDialog.visible || skinsDialog.visible || onlineConsentDialog.visible || equalizer.popupOpen || playlist.popupOpen || library.popupOpen || albumArt.popupOpen || lyrics.popupOpen || saveDialog.visible || libraryFolderDialog.visible
         onOpenRequested: fileDialog.open()
         onAddRequested: addDialog.open()
         onOpenFolderRequested: { folderDialog.replace = true; folderDialog.open() }
@@ -372,6 +372,7 @@ Window {
             id: menuBar
             visible: !root.mini
             actions: playerActions
+            onOnlineConsentRequested: kind => onlineConsentDialog.ask(kind)
             anchors {
                 top: titleBar.bottom
                 left: parent.left
@@ -618,6 +619,10 @@ Window {
 
     SkinsDialog {
         id: skinsDialog
+    }
+
+    OnlineConsentDialog {
+        id: onlineConsentDialog
     }
 
     // Files and folders dragged in from the file manager are appended to the playlist.

@@ -31,6 +31,18 @@
         <translation>Aucune pochette trouvée</translation>
     </message>
     <message>
+        <source>Looking for the cover online…</source>
+        <translation>Recherche de la pochette en ligne…</translation>
+    </message>
+    <message>
+        <source>No cover found (the online service could not be reached)</source>
+        <translation>Aucune pochette trouvée (le service en ligne est injoignable)</translation>
+    </message>
+    <message>
+        <source>No cover found (no album tag to look it up with)</source>
+        <translation>Aucune pochette trouvée (pas d’étiquette d’album pour la chercher)</translation>
+    </message>
+    <message>
         <source>No track loaded</source>
         <translation>Aucun morceau chargé</translation>
     </message>
@@ -559,8 +571,28 @@
         <translation>fichier .txt</translation>
     </message>
     <message>
+        <source>online (LRCLIB)</source>
+        <translation>en ligne (LRCLIB)</translation>
+    </message>
+    <message>
         <source>tags</source>
         <translation>tags</translation>
+    </message>
+    <message>
+        <source>Not found online either.</source>
+        <translation>Introuvables en ligne aussi.</translation>
+    </message>
+    <message>
+        <source>The online service could not be reached.</source>
+        <translation>Le service en ligne est injoignable.</translation>
+    </message>
+    <message>
+        <source>Looking up lyrics online needs a title and an artist in the tags.</source>
+        <translation>La recherche en ligne des paroles demande un titre et un artiste dans les étiquettes.</translation>
+    </message>
+    <message>
+        <source>Lyrics are read from the tags, or from a .lrc or .txt file next to the track. Options ▸ Online lookup can look them up on the Internet.</source>
+        <translation>Les paroles sont lues dans les étiquettes, ou dans un fichier .lrc ou .txt à côté du morceau. Options ▸ Recherche en ligne peut les chercher sur Internet.</translation>
     </message>
     <message>
         <source>Lyrics</source>
@@ -573,6 +605,10 @@
     <message>
         <source>No lyrics found</source>
         <translation>Aucune parole trouvée</translation>
+    </message>
+    <message>
+        <source>Looking for the lyrics online…</source>
+        <translation>Recherche des paroles en ligne…</translation>
     </message>
     <message>
         <source>Lyrics are read from the tags, or from a .lrc or .txt file next to the track.</source>
@@ -729,6 +765,57 @@
     <message>
         <source>Hide: %1</source>
         <translation>Masquer : %1</translation>
+    </message>
+</context>
+<context>
+    <name>OnlineConsentDialog</name>
+    <message>
+        <source>Look up lyrics online?</source>
+        <translation>Chercher les paroles en ligne ?</translation>
+    </message>
+    <message>
+        <source>Look up covers online?</source>
+        <translation>Chercher les pochettes en ligne ?</translation>
+    </message>
+    <message>
+        <source>When a track has no lyrics of its own (in its tags, or in a .lrc or .txt file next to it), PULSE can look them up on the Internet.</source>
+        <translation>Quand un morceau n’a pas de paroles à lui (dans ses étiquettes, ou dans un fichier .lrc ou .txt à côté), PULSE peut les chercher sur Internet.</translation>
+    </message>
+    <message>
+        <source>When a track has no cover of its own (in its tags, or in a picture next to it), PULSE can look it up on the Internet.</source>
+        <translation>Quand un morceau n’a pas de pochette à lui (dans ses étiquettes, ou dans une image à côté), PULSE peut la chercher sur Internet.</translation>
+    </message>
+    <message>
+        <source>What is sent</source>
+        <translation>Ce qui est envoyé</translation>
+    </message>
+    <message>
+        <source>The title, the artist and the length of the track, as they are in its tags, to LRCLIB (lrclib.net).</source>
+        <translation>Le titre, l’artiste et la durée du morceau, tels qu’ils sont dans ses étiquettes, à LRCLIB (lrclib.net).</translation>
+    </message>
+    <message>
+        <source>The album and the artist, as they are in the tags, to MusicBrainz (musicbrainz.org); then the identifier of the album it names to the Cover Art Archive (coverartarchive.org), which hands the picture over from archive.org.</source>
+        <translation>L’album et l’artiste, tels qu’ils sont dans les étiquettes, à MusicBrainz (musicbrainz.org) ; puis l’identifiant de l’album qu’il désigne à la Cover Art Archive (coverartarchive.org), qui fournit l’image depuis archive.org.</translation>
+    </message>
+    <message>
+        <source>Nothing else: no file name, no folder, nothing about you. Only while the Lyrics module is shown, and once per track: the answer is kept on this computer.</source>
+        <translation>Rien d’autre : ni nom de fichier, ni dossier, rien sur vous. Seulement quand le module Paroles est affiché, et une fois par morceau : la réponse est gardée sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Nothing else: no file name, no folder, nothing about you. Only while the Album art module is shown, and once per album: the answer is kept on this computer.</source>
+        <translation>Rien d’autre : ni nom de fichier, ni dossier, rien sur vous. Seulement quand le module Pochette est affiché, et une fois par album : la réponse est gardée sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Those services see your Internet address, like any website you visit. You can turn this off at any time in Options ▸ Online lookup.</source>
+        <translation>Ces services voient votre adresse Internet, comme tout site que vous visitez. Vous pouvez l’éteindre à tout moment dans Options ▸ Recherche en ligne.</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Activer</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuler</translation>
     </message>
 </context>
 <context>
@@ -923,6 +1010,18 @@
     <message>
         <source>Watch library folders</source>
         <translation>Surveiller les dossiers de la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Online lookup</source>
+        <translation>Recherche en ligne</translation>
+    </message>
+    <message>
+        <source>Lyrics (LRCLIB)</source>
+        <translation>Paroles (LRCLIB)</translation>
+    </message>
+    <message>
+        <source>Covers (MusicBrainz)</source>
+        <translation>Pochettes (MusicBrainz)</translation>
     </message>
     <message>
         <source>Bars</source>

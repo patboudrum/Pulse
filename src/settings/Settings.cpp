@@ -37,6 +37,8 @@ const QString kKeyPlaylistShaded = QStringLiteral("layout/playlistShaded");
 const QString kKeyLibraryVisible = QStringLiteral("layout/libraryVisible");
 const QString kKeyLibraryShaded = QStringLiteral("layout/libraryShaded");
 const QString kKeyLibraryWatch = QStringLiteral("library/watch");
+const QString kKeyOnlineLyrics = QStringLiteral("online/lyrics");
+const QString kKeyOnlineCovers = QStringLiteral("online/covers");
 const QString kKeyAlbumArtVisible = QStringLiteral("layout/albumArtVisible");
 const QString kKeyAlbumArtShaded = QStringLiteral("layout/albumArtShaded");
 const QString kKeyLyricsVisible = QStringLiteral("layout/lyricsVisible");
@@ -244,6 +246,8 @@ void Settings::load() {
     m_libraryVisible = parseBool(m_store->value(kKeyLibraryVisible), m_libraryVisible);
     m_libraryShaded = parseBool(m_store->value(kKeyLibraryShaded), m_libraryShaded);
     m_libraryWatch = parseBool(m_store->value(kKeyLibraryWatch), m_libraryWatch);
+    m_onlineLyrics = parseBool(m_store->value(kKeyOnlineLyrics), m_onlineLyrics);
+    m_onlineCovers = parseBool(m_store->value(kKeyOnlineCovers), m_onlineCovers);
     m_albumArtVisible = parseBool(m_store->value(kKeyAlbumArtVisible), m_albumArtVisible);
     m_albumArtShaded = parseBool(m_store->value(kKeyAlbumArtShaded), m_albumArtShaded);
     m_lyricsVisible = parseBool(m_store->value(kKeyLyricsVisible), m_lyricsVisible);
@@ -510,6 +514,32 @@ void Settings::setLibraryWatch(bool watch) {
     m_libraryWatch = watch;
     store(kKeyLibraryWatch, m_libraryWatch);
     emit libraryWatchChanged();
+}
+
+bool Settings::onlineLyrics() const {
+    return m_onlineLyrics;
+}
+
+void Settings::setOnlineLyrics(bool online) {
+    if (online == m_onlineLyrics) {
+        return;
+    }
+    m_onlineLyrics = online;
+    store(kKeyOnlineLyrics, m_onlineLyrics);
+    emit onlineLyricsChanged();
+}
+
+bool Settings::onlineCovers() const {
+    return m_onlineCovers;
+}
+
+void Settings::setOnlineCovers(bool online) {
+    if (online == m_onlineCovers) {
+        return;
+    }
+    m_onlineCovers = online;
+    store(kKeyOnlineCovers, m_onlineCovers);
+    emit onlineCoversChanged();
 }
 
 bool Settings::albumArtVisible() const {

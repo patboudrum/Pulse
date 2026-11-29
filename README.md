@@ -9,6 +9,7 @@ glassmorphism look, smooth gradient spectrum analyzer, graphic equalizer, playli
 - **Platforms:** Windows 11, Linux (primarily Fedora KDE Plasma, Wayland and X11)
 - **Stack:** C++20, Qt 6.8+ (Qt Quick / QML), CMake. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **UI languages:** French and English
+- **Privacy:** everything works offline and nothing is sent anywhere by default, no telemetry. The only network feature, the online lookup of lyrics and covers (Options ▸ Online lookup), is **off until you turn it on** and says what it sends (the track's title / artist / album tags, never a file name); see [ADR-0043](docs/DECISIONS.md).
 - **License:** GPL-3.0-or-later (see [`LICENSE`](LICENSE))
 
 ## Requirements

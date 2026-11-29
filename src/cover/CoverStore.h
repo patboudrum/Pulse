@@ -58,6 +58,14 @@ public:
     /// The thumbnail itself; a null image when there is no cover.
     [[nodiscard]] QImage thumbnail(const QString& audioPath);
 
+    /// Stores @p bytes (a picture as received) as a thumbnail, like the covers of the tracks, and
+    /// returns its file name in `directory()`; empty when it is not a usable picture. For a cover
+    /// that does not come from the track's files (fetched online, phase 9.3).
+    [[nodiscard]] QString addPicture(const QByteArray& bytes);
+    /// The path of the thumbnail file called @p name (as `addPicture` returned it), or empty if
+    /// there is no such file in the cache (it may have been trimmed).
+    [[nodiscard]] QString pathOfThumbnail(const QString& name) const;
+
     /// Writes the index if it changed since it was last written.
     void flush();
     /// `flush()`, unless the index was written less than @p minIntervalMs ago: cheap to call after

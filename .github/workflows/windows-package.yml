@@ -135,7 +135,7 @@ jobs:
           # Searched by file name anywhere under the folder: windeployqt puts the QML modules in qml/,
           # the plugins in platforms/, sqldrivers/, imageformats/...
           $missing = @()
-          foreach ($pattern in "pulse.exe", "Qt6Core.dll", "Qt6Quick.dll", "Qt6Svg.dll",
+          foreach ($pattern in "pulse.exe", "Qt6Core.dll", "Qt6Quick.dll", "Qt6Svg.dll", "Qt6Network.dll",
                                "qwindows.dll", "qsqlite.dll", "qsvg.dll",
                                "avcodec-*.dll", "avformat-*.dll", "swresample-*.dll", "tag.dll") {
             if (-not (Get-ChildItem $stage -Recurse -File -Filter $pattern -ErrorAction SilentlyContinue)) { $missing += $pattern }

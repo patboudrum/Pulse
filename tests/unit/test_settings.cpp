@@ -31,6 +31,7 @@ private slots:
     void shadedModulesArePersisted();
     void libraryModuleIsHiddenByDefaultAndRemembered();
     void libraryWatchingIsOnByDefaultAndRemembered();
+    void onlineLookupIsOffByDefaultAndRemembered();
     void albumArtModuleIsHiddenByDefaultAndRemembered();
     void lyricsModuleIsHiddenByDefaultAndRemembered();
     void moduleOrderIsPersisted();
@@ -511,6 +512,44 @@ void TestSettings::libraryWatchingIsOnByDefaultAndRemembered() {
     QVERIFY(broken.libraryWatch()); // rubbish reads as the default
 }
 
+void TestSettings::onlineLookupIsOffByDefaultAndRemembered() {
+    // Nothing goes to the Internet unless the user said so (ADR-0043): off on a fresh installation,
+    // each service on its own, and whatever else is in the file reads as "off".
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QVERIFY(!settings.onlineLyrics());
+        QVERIFY(!settings.onlineCovers());
+        QSignalSpy lyrics(&settings, &Settings::onlineLyricsChanged);
+        QSignalSpy covers(&settings, &Settings::onlineCoversChanged);
+        settings.setOnlineLyrics(false); // no change: no signal
+        QCOMPARE(lyrics.count(), 0);
+        settings.setOnlineLyrics(true);
+        QCOMPARE(lyrics.count(), 1);
+        QCOMPARE(covers.count(), 0); // the other one is its own choice
+        QVERIFY(!settings.onlineCovers());
+    }
+    Settings reloaded(pathIn(dir));
+    QVERIFY(reloaded.onlineLyrics());
+    QVERIFY(!reloaded.onlineCovers());
+    reloaded.setOnlineLyrics(false);
+    reloaded.setOnlineCovers(true);
+    Settings again(pathIn(dir));
+    QVERIFY(!again.onlineLyrics());
+    QVERIFY(again.onlineCovers());
+
+    for (const char* rubbish : {"perhaps", "", "yes please", "2", "TRUE ", "on"}) {
+        QTemporaryDir other;
+        writeFile(other.filePath(QStringLiteral("pulse.ini")),
+                  QByteArray("[online]\nlyrics=") + rubbish + "\ncovers=" + rubbish + "\n");
+        Settings broken(pathIn(other));
+        if (QByteArray(rubbish) != "TRUE ") { // (a stray space around a real "true" is forgiven)
+            QVERIFY2(!broken.onlineLyrics(), rubbish);
+            QVERIFY2(!broken.onlineCovers(), rubbish);
+        }
+    }
+}
+
 void TestSettings::albumArtModuleIsHiddenByDefaultAndRemembered() {
     QTemporaryDir dir;
     {
@@ -567,8 +606,8 @@ void TestSettings::moduleOrderIsPersisted() {
     QTemporaryDir dir;
     {
         Settings settings(pathIn(dir));
-        QCOMPARE(settings.moduleOrder(),
-                 (QStringList{"equalizer", "playlist", "library", "albumart", "lyrics"})); // fresh install
+        QCOMPARE(settings.moduleOrder(), (QStringList{"equalizer", "playlist", "library",
+                                                      "albumart", "lyrics"})); // fresh install
         QSignalSpy spy(&settings, &Settings::moduleOrderChanged);
         settings.setModuleOrder({"lyrics", "albumart", "library", "playlist", "equalizer"});
         settings.setModuleOrder({"lyrics", "albumart", "library", "playlist", "equalizer"});
@@ -602,7 +641,8 @@ void TestSettings::moduleOrderIsAlwaysValid() {
     writeFile(dir.filePath(QStringLiteral("pulse.ini")),
               "[layout]\nmoduleOrder=playlist, bogus, playlist\n");
     Settings settings(pathIn(dir));
-    QCOMPARE(settings.moduleOrder(), (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
+    QCOMPARE(settings.moduleOrder(),
+             (QStringList{"playlist", "equalizer", "library", "albumart", "lyrics"}));
     settings.setModuleOrder({"nonsense"});
     QCOMPARE(settings.moduleOrder(), standard);
 }

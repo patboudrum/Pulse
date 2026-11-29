@@ -321,6 +321,20 @@ QString CoverStore::storeThumbnail(const QByteArray& bytes) {
     return {};
 }
 
+QString CoverStore::addPicture(const QByteArray& bytes) {
+    return m_directory.isEmpty() ? QString() : storeThumbnail(bytes);
+}
+
+QString CoverStore::pathOfThumbnail(const QString& name) const {
+    // A plain file name of the cache, never a path out of it.
+    if (m_directory.isEmpty() || name.isEmpty() || name != QFileInfo(name).fileName() ||
+        name.startsWith(QLatin1Char('.')) || name == QLatin1String(kIndexFile) ||
+        !thumbExists(name)) {
+        return {};
+    }
+    return thumbPath(name);
+}
+
 int CoverStore::trim(qint64 maxBytes) {
     struct Item {
         QString path;

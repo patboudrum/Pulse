@@ -4,6 +4,8 @@ import Pulse.Ui
 // The cover of an audio file, small in a list or large in the album-art module.
 //
 //   path     the audio file (a cover is looked for in its tags, then next to it: see CoverStore); "" = none
+//   fallback the URL of a picture to show when the file has no cover of its own (the one fetched online, ADR-0043); ""
+//            = none. The file's own cover always wins.
 //   hasCover true once the picture has arrived; until then, and when there is none, an empty frame is drawn
 //
 // The picture comes from the "pulse-cover" image provider, which works on threads of its own: the image arrives
@@ -14,6 +16,7 @@ Item {
     id: root
 
     property string path: ""
+    property string fallback: ""
     // Draw the icon and the text in the empty frame (for the large cover; a list's thumbnail stays a plain box).
     property bool showIcon: false
     property string emptyText: ""
@@ -25,9 +28,12 @@ Item {
 
     // A file without a cover is answered with a 1-pixel transparent picture (an error would be logged by QML for
     // every row): anything that size is "none".
-    readonly property bool hasCover: image.status === Image.Ready && image.implicitWidth > 1
+    readonly property bool hasOwnCover: image.status === Image.Ready && image.implicitWidth > 1
+    readonly property bool hasFallback: !hasOwnCover && fallbackImage.status === Image.Ready && fallbackImage.implicitWidth > 1
+    readonly property bool hasCover: hasOwnCover || hasFallback
     // For the tests.
     property alias image: image
+    property alias fallbackImage: fallbackImage
 
     implicitWidth: 18
     implicitHeight: 18
@@ -68,12 +74,25 @@ Item {
     Image {
         id: image
         anchors.fill: parent
-        visible: root.hasCover
+        visible: root.hasOwnCover
         source: root.path === "" ? "" : Covers.url(root.path)
         asynchronous: true
         cache: root.cache
         fillMode: root.fillMode
         // Twice the size: sharp on a HiDPI screen; the provider never enlarges and keeps what it has.
+        sourceSize: Qt.size(Math.ceil(root.width * 2), Math.ceil(root.height * 2))
+        smooth: true
+    }
+
+    // The picture fetched online, shown only while the file has no cover of its own.
+    Image {
+        id: fallbackImage
+        anchors.fill: parent
+        visible: root.hasFallback
+        source: root.fallback
+        asynchronous: true
+        cache: false
+        fillMode: root.fillMode
         sourceSize: Qt.size(Math.ceil(root.width * 2), Math.ceil(root.height * 2))
         smooth: true
     }

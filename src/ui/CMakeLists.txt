@@ -59,6 +59,9 @@ qt_add_qml_module(pulse_ui
         LibraryModels.h
         LyricsController.cpp
         LyricsController.h
+        OnlineCoverController.cpp
+        OnlineCoverController.h
+        OnlineTrack.h
         PlayerController.cpp
         PlayerController.h
         PlaylistModel.cpp
@@ -96,6 +99,7 @@ target_link_libraries(pulse_ui PUBLIC
     pulse::library
     pulse::lyrics
     pulse::metadata
+    pulse::online
     pulse::platform
     pulse::playback
     pulse::playlist

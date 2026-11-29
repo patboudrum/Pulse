@@ -20,6 +20,8 @@ enum class Source {
     TagSynced, ///< a time-stamped ID3v2 SYLT frame
     TagText,   ///< the text field of the tags (USLT, LYRICS, ©lyr…)
     TextFile,  ///< `<name>.txt` next to the audio file
+    Online, ///< fetched from an online service, with the user's consent (phase 9.3); never found by
+            ///< `findLyrics`
 };
 
 /// The lyrics of a track. `synced` lines are sorted by time; plain lines are in reading order.
