@@ -51,6 +51,13 @@ ctest --preset debug          # run the tests
 Available presets: `debug`, `release` (default generator) and `ci` (Ninja, Release). On Windows, run the
 commands from a "x64 Native Tools Command Prompt for VS 2022" or pass `-DCMAKE_PREFIX_PATH=<Qt kit path>`.
 
+## Windows test build (no toolchain needed)
+
+The **Windows package** GitHub Actions workflow builds PULSE on a Windows runner and publishes a
+self-contained folder (Qt and FFmpeg DLLs included). Open the repository's *Actions* tab, pick
+*Windows package* (*Run workflow* to start one by hand; it also runs on every push to `main`), then
+download the `Pulse-windows-x64` artifact from the run page, unzip it and run `pulse.exe`.
+
 ## Run
 
 ```sh

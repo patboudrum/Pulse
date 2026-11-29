@@ -1,0 +1,129 @@
+name: Windows package
+
+# Builds a self-contained Windows (x64) copy of PULSE that can be downloaded from the run page and
+# tested by unzipping it: no Qt, vcpkg or Visual Studio needed on the test machine.
+# Run it by hand: Actions > "Windows package" > Run workflow. It also runs on every push to main
+# and on version tags (v*).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  QT_VERSION: "6.8.*"
+  # vcpkg binary cache (FFmpeg takes a long time to build; this makes later runs fast).
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+
+jobs:
+  package:
+    name: Build & package (Windows x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ninja
+        run: pip install ninja
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-win-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-win-
+
+      - name: Prepare the vcpkg cache folder and point the CMake presets at the runner's vcpkg
+        shell: bash
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+
+      - name: Configure (Release, tests off - the CI workflow runs them)
+        run: cmake --preset ci -DPULSE_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build --preset ci
+
+      - name: Stage the application folder
+        shell: pwsh
+        run: |
+          $stage = "dist/Pulse"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $exe = Get-ChildItem build/ci -Recurse -Filter pulse.exe | Select-Object -First 1
+          if (-not $exe) { throw "pulse.exe was not built" }
+          Copy-Item $exe.FullName $stage
+          # Third-party DLLs (FFmpeg, TagLib, zlib...) that vcpkg placed next to the executable.
+          Get-ChildItem $exe.DirectoryName -Filter *.dll | Copy-Item -Destination $stage
+
+          # Image-format plugins that windeployqt does not pick up on its own (the icons are SVG,
+          # the library covers are JPEG / WebP). Passing them to windeployqt below also deploys
+          # the Qt DLLs they depend on (Qt6Svg).
+          $imgDir = Join-Path $stage "imageformats"
+          New-Item -ItemType Directory -Force $imgDir | Out-Null
+          $extra = @()
+          foreach ($name in "qsvg", "qjpeg", "qwebp") {
+            $dll = Join-Path $env:QT_ROOT_DIR "plugins/imageformats/$name.dll"
+            if (Test-Path $dll) { Copy-Item $dll $imgDir; $extra += (Join-Path $imgDir "$name.dll") }
+            else { Write-Warning "$name.dll not found in the Qt kit" }
+          }
+
+          & "$env:QT_ROOT_DIR/bin/windeployqt.exe" --release --qmldir qml --dir $stage "$stage/pulse.exe" @extra
+          if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
+
+          Copy-Item LICENSE $stage
+          Copy-Item docs/THIRD_PARTY.md $stage
+          "Unzip this folder anywhere and run pulse.exe. PULSE is GPL-3.0-or-later (LICENSE)." |
+            Set-Content (Join-Path $stage "README.txt")
+
+      - name: Check that the essential files are there
+        shell: pwsh
+        run: |
+          $stage = "dist/Pulse"
+          Get-ChildItem $stage -Recurse -File | ForEach-Object { $_.FullName.Substring((Resolve-Path $stage).Path.Length + 1) } | Sort-Object
+          $missing = @()
+          foreach ($pattern in "pulse.exe", "Qt6Core.dll", "Qt6Quick.dll", "Qt6Svg.dll",
+                               "platforms/qwindows.dll", "sqldrivers/qsqlite.dll",
+                               "imageformats/qsvg.dll", "QtQuick/Controls/Basic/qtquickcontrols2basicstyleplugin.dll",
+                               "avcodec-*.dll", "avformat-*.dll", "swresample-*.dll", "tag.dll") {
+            if (-not (Get-ChildItem (Join-Path $stage $pattern) -ErrorAction SilentlyContinue)) { $missing += $pattern }
+          }
+          if ($missing) { throw "Missing from the package: $($missing -join ', ')" }
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          $short = "${{ github.sha }}".Substring(0, 7)
+          Compress-Archive -Path dist/Pulse -DestinationPath "dist/Pulse-windows-x64-$short.zip"
+
+      - name: Upload the package
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pulse-windows-x64
+          path: dist/Pulse-windows-x64-*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      # Starts the packaged executable alone: a missing DLL makes Windows end it with an error code
+      # (e.g. 0xC0000135) instead of 0.
+      - name: Smoke test (pulse.exe --version)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/Pulse/pulse.exe" -ArgumentList "--version" -Wait -PassThru
+          "exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "pulse.exe exited with code $($p.ExitCode)" }
