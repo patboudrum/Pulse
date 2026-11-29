@@ -130,7 +130,7 @@ Migration schemaV2() {
         "  INSERT INTO tracks_fts(tracks_fts, rowid, "_s +
             QString::fromLatin1(kFtsColumns) + u") SELECT 'delete', old.id, "_s +
             ftsValues(u"old"_s) +
-            u";"
+            u";"_s
             "  INSERT INTO tracks_fts(rowid, "_s +
             QString::fromLatin1(kFtsColumns) + u") SELECT new.id, "_s + ftsValues(u"new"_s) +
             u"; END"_s,

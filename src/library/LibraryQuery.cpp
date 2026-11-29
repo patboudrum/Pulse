@@ -25,7 +25,7 @@ namespace {
 // `COLLATE NOCASE` must be spelled out: a CASE expression has no collation of its own (it would
 // group "AC/DC" and "ac/dc" apart).
 const QString kGroupExpr = u"CASE WHEN album_artist <> '' THEN album_artist ELSE artist END"_s;
-const QString kGroupNoCase = u"("_s + kGroupExpr + u") COLLATE NOCASE";
+const QString kGroupNoCase = u"("_s + kGroupExpr + u") COLLATE NOCASE"_s;
 
 QCollator makeCollator() {
     QCollator collator; // the user's locale
@@ -47,7 +47,7 @@ QString duplicateIdsSql() {
            "SELECT 1 FROM tracks o WHERE o.title = t.title AND o.artist = t.artist"
            " AND o.id <> t.id AND o.missing = 0"
            " AND ABS(o.duration_ms - t.duration_ms) <= "_s +
-           QString::number(kDuplicateToleranceMs) + u")";
+           QString::number(kDuplicateToleranceMs) + u")"_s;
 }
 
 Where buildWhere(const LibraryFilter& filter, bool withArtist, bool withAlbum) {
@@ -67,7 +67,7 @@ Where buildWhere(const LibraryFilter& filter, bool withArtist, bool withAlbum) {
     // applies the artist, album and search on top of them (a search looks *within* the view).
     const auto ranking = [&](const QString& condition, const QString& order) {
         where.sql += u" AND id IN (SELECT id FROM tracks WHERE "_s + base + condition +
-                     u" ORDER BY "_s + order + u" LIMIT "_s + QString::number(kViewLimit) + u")";
+                     u" ORDER BY "_s + order + u" LIMIT "_s + QString::number(kViewLimit) + u")"_s;
         where.args.append(baseArgs);
     };
     switch (filter.view) {
@@ -86,14 +86,14 @@ Where buildWhere(const LibraryFilter& filter, bool withArtist, bool withAlbum) {
         ranking(u" AND last_played_at IS NOT NULL"_s, u"last_played_at DESC, id DESC"_s);
         break;
     case LibraryView::Duplicates:
-        where.sql += u" AND id IN ("_s + duplicateIdsSql() + u")";
+        where.sql += u" AND id IN ("_s + duplicateIdsSql() + u")"_s;
         break;
     case LibraryView::Missing:
         break; // `base` is all it takes
     }
 
     if (withArtist && !filter.anyArtist) {
-        where.sql += u" AND "_s + kGroupNoCase + u" = ?";
+        where.sql += u" AND "_s + kGroupNoCase + u" = ?"_s;
         // A QString that is null would be bound as NULL: "no artist" is the empty string.
         where.args.append(filter.artist.isNull() ? QString(u""_s) : filter.artist);
     }
@@ -181,7 +181,7 @@ QString searchExpression(const QString& text) {
     QString word;
     const auto flush = [&] {
         if (!word.isEmpty()) {
-            terms.append(u"\""_s + word + u"\"*");
+            terms.append(u"\""_s + word + u"\"*"_s);
             word.clear();
         }
     };
@@ -216,7 +216,7 @@ ViewCounts queryViewCounts(QSqlDatabase db, bool withDuplicates) {
     counts.history = std::min(everPlayed, kViewLimit);
     if (withDuplicates && total > 1) {
         QSqlQuery dup(db);
-        if (run(dup, u"SELECT COUNT(*) FROM ("_s + duplicateIdsSql() + u")", {}) && dup.next()) {
+        if (run(dup, u"SELECT COUNT(*) FROM ("_s + duplicateIdsSql() + u")"_s, {}) && dup.next()) {
             counts.duplicates = dup.value(0).toInt();
         }
     }
@@ -277,7 +277,7 @@ QList<AlbumRow> queryAlbums(QSqlDatabase db, const LibraryFilter& filter) {
     QSqlQuery query(db);
     if (!run(query,
              u"SELECT MIN("_s + kGroupExpr + u"), MIN(album), MAX(year), COUNT(*) FROM tracks "_s +
-                 where.sql + u" GROUP BY "_s + kGroupNoCase + u", album",
+                 where.sql + u" GROUP BY "_s + kGroupNoCase + u", album"_s,
              where.args)) {
         return rows;
     }
