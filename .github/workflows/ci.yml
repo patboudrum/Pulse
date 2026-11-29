@@ -125,4 +125,15 @@ jobs:
           fi
 
       - name: Test
-        run: ctest --preset ci
+        shell: bash
+        run: |
+          set -o pipefail
+          status=0
+          ctest --preset ci 2>&1 | tee test.log || status=$?
+          if [ "$status" -ne 0 ]; then
+            # Publish the failing tests and their first failure lines as annotations.
+            grep -E "\*\*\*|Failed|FAIL!|Actual|Expected|Loc:|QFATAL|Segmentation|timed out" test.log \
+              | tr -d '\r' | cut -c1-400 | sed 's/%/%25/g' | head -10 \
+              | while IFS= read -r line; do echo "::error title=Test failure::$line"; done
+            exit "$status"
+          fi
