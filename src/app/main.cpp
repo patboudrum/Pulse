@@ -193,7 +193,11 @@ int main(int argc, char* argv[]) {
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.loadFromModule("Pulse", "Main");
+    // The QML module "Pulse" is built with NO_RESOURCE_TARGET_PATH (its files sit at the root of
+    // the resources, ":/Main.qml"), so it cannot be found by name once the executable is on its
+    // own: only the build folder's "Pulse/qmldir" next to it made `loadFromModule("Pulse", "Main")`
+    // work. Load the main file by its resource URL instead; its sibling types resolve from ":/".
+    engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
 
     // What the library knew is listed, and the watched folders are looked at again for new, changed
     // and removed files (in the background; cheap when nothing changed).

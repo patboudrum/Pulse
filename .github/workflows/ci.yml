@@ -134,11 +134,14 @@ jobs:
             # Publish the failing tests (names) and the details of their failures as annotations.
             names=$(grep -E "^\s+[0-9]+ - " test.log | tr -d '\r' | sort -u | tr '\n' ';' | sed 's/%/%25/g')
             echo "::error title=Failing tests::$names"
-            # The output of each failing test, re-run alone (one annotation per test).
+            # Each failing test run directly: its exit code (e.g. 3221225781 = 0xC0000135, a missing DLL;
+            # 3221225477 = 0xC0000005, a crash) and the end of its output, one annotation per test.
             for t in $(grep -E "^\s+[0-9]+ - " test.log | tr -d '\r' | sed -E 's/^\s+[0-9]+ - ([^ ]+) .*/\1/' | sort -u); do
-              out=$(ctest --preset ci -R "^${t}\$" --output-on-failure 2>&1 | tr -d '\r' \
-                | grep -vE '^\s*$|^Test project|^Constructing|^\s*Start |^Internal ctest' | cut -c1-240 | tail -25 \
-                | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' || true)
+              exe=$(find build/ci -name "$t.exe" -o -name "$t" -type f | head -1)
+              code=0
+              out=$(cd "$(dirname "$exe")" && QT_QPA_PLATFORM=offscreen "./$(basename "$exe")" 2>&1) || code=$?
+              out=$(printf 'exit code %s%s\n%s' "$code" "" "$out" | tr -d '\r' | grep -vE '^\s*$' | cut -c1-240 | tail -25 \
+                | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
               echo "::error title=Test $t::$out"
             done
             exit "$status"
