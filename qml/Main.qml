@@ -1,4 +1,5 @@
-import QtCore
+// Qualified: QtCore also has a `Settings` type, which must not hide the application's `Settings` singleton.
+import QtCore as Core
 import QtQuick
 import QtQuick.Dialogs
 import QtQuick.Window
@@ -268,7 +269,7 @@ Window {
         title: qsTr("Open audio files")
         fileMode: FileDialog.OpenFiles
         // Start in the user's Music folder (the dialog otherwise opens wherever the portal decides).
-        currentFolder: StandardPaths.writableLocation(StandardPaths.MusicLocation)
+        currentFolder: Core.StandardPaths.writableLocation(Core.StandardPaths.MusicLocation)
         nameFilters: [root.audioFilter, qsTr("Playlists") + " (*.m3u *.m3u8 *.pls)", qsTr("All files (*)")]
         onAccepted: PlayerController.openMedia(selectedFiles)
     }
