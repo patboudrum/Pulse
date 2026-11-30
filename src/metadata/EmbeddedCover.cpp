@@ -2,6 +2,7 @@
 
 #include <fileref.h>
 #include <tbytevector.h>
+#include <tfilestream.h>
 #include <tlist.h>
 #include <tmap.h>
 #include <tstring.h>
@@ -26,8 +27,12 @@ std::string pictureType(const TagLib::VariantMap& picture) {
 
 std::optional<EmbeddedCover> readEmbeddedCover(const std::filesystem::path& path) {
     try {
+        // Opened read-only on purpose: TagLib's default read-write open takes the file with write
+        // access, and on Windows that makes every other thread's open of the same file fail (a
+        // cover then looks absent).
+        TagLib::FileStream stream(path.c_str(), true);
         // No audio properties: only the tags are wanted.
-        const TagLib::FileRef file(path.c_str(), false);
+        const TagLib::FileRef file(&stream, false);
         if (file.isNull()) {
             return std::nullopt;
         }

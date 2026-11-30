@@ -317,6 +317,11 @@ QString CoverStore::storeThumbnail(const QByteArray& bytes) {
             return name;
         }
         file.cancelWriting();
+        // Another thread may have stored this very picture meanwhile: its file is complete (it was
+        // written aside and renamed), and on Windows two renames onto the same name can collide.
+        if (thumbExists(name)) {
+            return name;
+        }
     }
     return {};
 }
