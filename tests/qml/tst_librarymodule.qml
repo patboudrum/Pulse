@@ -116,6 +116,23 @@ TestCase {
         compare(Library.calls, ["artist:3"])
     }
 
+    // The pointer handlers report positions in the content's coordinates: scrolled, the row under the pointer must
+    // still be the one that is picked (not the one `contentY` further down), and the list must not jump.
+    function test_clickWhileScrolledPicksTheRowUnderThePointer() {
+        Library.fill(40)
+        Library.calls = []
+        module.list.forceLayout()
+        module.list.contentY = 5 * rowH
+        const visibleRows = Math.floor(module.list.height / rowH)
+        mouseClick(module.list, 100, rowY(2))
+        compare(Library.calls, ["click:7:false:false"])
+        compare(module.list.contentY, 5 * rowH)
+        Library.calls = []
+        mouseClick(module.list, 100, rowY(visibleRows - 1)) // the last row that is shown: no jump of a page
+        compare(Library.calls, ["click:" + (5 + visibleRows - 1) + ":false:false"])
+        compare(module.list.contentY, 5 * rowH)
+    }
+
     function test_clickSelectsWithTheModifiers() {
         mouseClick(module.list, 100, rowY(1))
         mouseClick(module.list, 100, rowY(2), Qt.LeftButton, Qt.ControlModifier)

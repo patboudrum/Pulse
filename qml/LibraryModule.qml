@@ -96,6 +96,13 @@ Item {
         return row >= 0 && row < Library.tracks.count ? row : -1
     }
 
+    // The height, in the list's own (viewport) coordinates, of a point given in the window's. A pointer handler
+    // inside the ListView reports positions in the *content's* coordinates (scrolling included), which `rowAt`
+    // would count a second time.
+    function listY(scenePoint) {
+        return list.mapFromItem(null, scenePoint).y
+    }
+
     // Puts the cursor in the search box (Ctrl+F).
     function focusSearch() {
         searchField.forceActiveFocus()
@@ -718,7 +725,7 @@ Item {
 
                 acceptedButtons: Qt.LeftButton
                 acceptedModifiers: (ctrl ? Qt.ControlModifier : Qt.NoModifier) | (shift ? Qt.ShiftModifier : Qt.NoModifier)
-                onTapped: point => root.tapAt(point.position.y, ctrl, shift)
+                onTapped: point => root.tapAt(root.listY(point.scenePosition), ctrl, shift)
             }
             RowTap { ctrl: false; shift: false }
             RowTap { ctrl: true; shift: false }

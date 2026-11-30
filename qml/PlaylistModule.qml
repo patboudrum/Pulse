@@ -117,6 +117,13 @@ Item {
         list.positionViewAtIndex(target, ListView.Contain)
     }
 
+    // The height, in the list's own (viewport) coordinates, of a point given in the window's. A pointer handler
+    // inside the ListView reports positions in the *content's* coordinates (scrolling included), which `rowAt`
+    // and `dropSlot` would count a second time: the window's coordinates do not depend on where the handler sits.
+    function listY(scenePoint) {
+        return list.mapFromItem(null, scenePoint).y
+    }
+
     // A click at height @p y of the list: selects the row under it, or clears the selection when it is
     // below the last row.
     function tapAt(y, ctrl, shift) {
@@ -427,7 +434,7 @@ Item {
 
                 acceptedButtons: Qt.LeftButton
                 acceptedModifiers: (ctrl ? Qt.ControlModifier : Qt.NoModifier) | (shift ? Qt.ShiftModifier : Qt.NoModifier)
-                onTapped: point => root.tapAt(point.position.y, ctrl, shift)
+                onTapped: point => root.tapAt(root.listY(point.scenePosition), ctrl, shift)
             }
             RowTap { ctrl: false; shift: false }
             RowTap { ctrl: true; shift: false }
@@ -442,7 +449,7 @@ Item {
 
                 onActiveChanged: {
                     if (active) {
-                        const pressed = root.rowAt(centroid.pressPosition.y)
+                        const pressed = root.rowAt(root.listY(centroid.scenePressPosition))
                         if (pressed < 0)
                             return
                         list.forceActiveFocus()
@@ -451,7 +458,7 @@ Item {
                             list.currentIndex = pressed
                             Playlist.click(pressed, false, false)
                         }
-                        root.pointerY = centroid.position.y
+                        root.pointerY = root.listY(centroid.scenePosition)
                         root.dragging = true
                     } else if (root.dragging) {
                         const slot = root.dropSlot
@@ -461,7 +468,7 @@ Item {
                 }
                 onCentroidChanged: {
                     if (root.dragging)
-                        root.pointerY = centroid.position.y
+                        root.pointerY = root.listY(centroid.scenePosition)
                 }
             }
 

@@ -73,6 +73,35 @@ TestCase {
         compare(module.list.currentIndex, 5)
     }
 
+    // 30 rows, the list scrolled by @p rows rows (the layout is made first: it would clamp the scroll otherwise).
+    function scrollTo(rows) {
+        Playlist.fill(30)
+        module.list.forceLayout()
+        module.list.contentY = rows * rowH
+        compare(module.list.contentY, rows * rowH)
+        Playlist.calls = []
+    }
+
+    // The pointer handlers report positions in the content's coordinates: scrolled, the row under the pointer must
+    // still be the one that is picked (not the one `contentY` further down), and the list must not jump.
+    function test_clickWhileScrolledPicksTheRowUnderThePointer() {
+        scrollTo(5)
+        mouseClick(module.list, 100, rowY(3)) // 4th visible row: row 8
+        compare(Playlist.calls, ["click:8:false:false"])
+        compare(module.list.contentY, 5 * rowH)
+        Playlist.calls = []
+        mouseClick(module.list, 100, rowY(7)) // the last row that is shown: row 12, no jump of a page
+        compare(Playlist.calls, ["click:12:false:false"])
+        compare(module.list.contentY, 5 * rowH)
+    }
+
+    function test_dragWhileScrolledTakesTheRowUnderThePointer() {
+        scrollTo(5)
+        mouseDrag(module.list, 100, rowY(2), 0, 2 * rowH) // row 7 dropped on the line between rows 9 and 10
+        compare(Playlist.calls[0], "click:7:false:false")
+        compare(Playlist.calls[1], "moveSelectedTo:10")
+    }
+
     function test_clickBelowTheRowsClearsTheSelection() {
         Playlist.fill(3)
         Playlist.calls = []
