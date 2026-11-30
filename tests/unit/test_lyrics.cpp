@@ -607,7 +607,12 @@ void TestLyrics::aDirectoryOrAPipeNamedLikeALyricsFileIsIgnored() {
 
 void TestLyrics::aFileNameWithSpecialCharacters() {
     QTemporaryDir dir;
+#ifdef Q_OS_WIN
+    // `*` and `?` cannot be in a file name on Windows.
+    const QString name = QString::fromUtf8("01 - [Intro] wow é.v2");
+#else
     const QString name = QString::fromUtf8("01 - [Intro] *wow* ? é.v2");
+#endif
     const QString mp3 = copyFixture("sine.mp3", dir.path(), name + ".mp3");
     QVERIFY(!mp3.isEmpty());
     QVERIFY(writeFile(dir.filePath(name + ".lrc"), kLrc.toUtf8()));

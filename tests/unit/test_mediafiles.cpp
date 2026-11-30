@@ -197,12 +197,14 @@ void TestMediaFiles::argumentsBecomeLocalUrls() {
                            "https://example.org/a.mp3", QString()},
                           dir);
     QCOMPARE(urls.size(), 4);
-    // On Windows a path starting with "/" belongs to the current drive ("D:/home/me/...").
+    // On Windows a path starting with "/" belongs to the current drive ("D:/home/me/..."): a
+    // relative argument, resolved against the working directory, gets the drive; an absolute one is
+    // kept as given.
     const auto absolute = [](const QString& path) { return QFileInfo(path).absoluteFilePath(); };
     QCOMPARE(urls[0].toLocalFile(), absolute(QStringLiteral("/home/me/music/song.mp3")));
-    QCOMPARE(urls[1].toLocalFile(), absolute(QStringLiteral("/abs/other.flac")));
+    QCOMPARE(urls[1].toLocalFile(), QStringLiteral("/abs/other.flac"));
     QCOMPARE(urls[2].toLocalFile(), absolute(QStringLiteral("/home/me/music/sub/x y.ogg")));
-    QCOMPARE(urls[3].toLocalFile(), absolute(QStringLiteral("/tmp/z.wav")));
+    QCOMPARE(urls[3].toLocalFile(), QStringLiteral("/tmp/z.wav"));
 }
 
 void TestMediaFiles::aPlaylistFileIsReplacedByTheExistingFilesItLists() {

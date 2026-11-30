@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -435,7 +436,9 @@ void TestLibraryScan::progressIsReportedAndEndsWithTheTotals() {
 }
 
 void TestLibraryScan::pathsAreNormalizedAndComparedByComponent() {
-    QCOMPARE(normalizedFolderPath(u"/music/rock/../pop/"_s), u"/music/pop"_s);
+    // On Windows a path starting with "/" belongs to the current drive ("D:/music/pop").
+    QCOMPARE(normalizedFolderPath(u"/music/rock/../pop/"_s),
+             QFileInfo(u"/music/pop"_s).absoluteFilePath());
     QCOMPARE(normalizedFolderPath(u""_s), QString());
     QVERIFY(isInsideFolder(u"/music/rock"_s, u"/music"_s));
     QVERIFY(isInsideFolder(u"/music"_s, u"/music"_s));

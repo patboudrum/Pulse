@@ -22,8 +22,8 @@ import Pulse.Ui
 Item {
     id: root
 
-    // For the tests.
-    readonly property bool windows: Qt.platform.os === "windows"
+    // Which backend is used; a property so that the tests can pick the portable one on any platform.
+    property bool windows: Qt.platform.os === "windows"
     property alias portable: portable
 
     readonly property bool playing: PlayerController.state === PlayerController.Playing

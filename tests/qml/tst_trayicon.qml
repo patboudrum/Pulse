@@ -12,6 +12,7 @@ TestCase {
 
     TrayIcon {
         id: icon
+        windows: false // the portable backend, whatever the platform (the Windows one: tst_traybackendwindows)
     }
 
     function item(id) {
