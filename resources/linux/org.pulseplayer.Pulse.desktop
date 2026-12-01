@@ -15,7 +15,7 @@ Terminal=false
 StartupNotify=false
 SingleMainWindow=true
 Categories=AudioVideo;Audio;Player;Qt;
-MimeType=audio/mpeg;audio/mp2;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/vorbis;audio/x-opus+ogg;audio/opus;audio/x-speex+ogg;audio/x-speex;audio/mp4;audio/x-m4a;audio/m4b;audio/x-m4b;audio/aac;audio/x-aac;audio/ac3;audio/x-wav;audio/wav;audio/vnd.wave;audio/x-aiff;audio/x-aifc;audio/aiff;audio/x-ms-wma;audio/x-ape;audio/x-wavpack;audio/x-musepack;audio/x-tta;audio/x-dsf;audio/x-dff;audio/x-matroska;audio/basic;audio/x-mpegurl;audio/mpegurl;audio/x-scpls;application/vnd.apple.mpegurl;
+MimeType=audio/mpeg;audio/mp2;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/vorbis;audio/x-opus+ogg;audio/opus;audio/x-speex+ogg;audio/x-speex;audio/speex;audio/mp4;audio/x-m4a;audio/m4b;audio/x-m4b;audio/aac;audio/x-aac;audio/ac3;audio/x-wav;audio/wav;audio/vnd.wave;audio/x-aiff;audio/x-aifc;audio/aiff;audio/x-ms-wma;audio/x-ape;audio/x-wavpack;audio/x-musepack;audio/x-tta;audio/x-caf;audio/x-dsf;audio/x-dff;audio/x-matroska;audio/basic;audio/x-mpegurl;audio/mpegurl;audio/x-scpls;application/pls+xml;application/vnd.apple.mpegurl;
 Actions=Enqueue;
 
 [Desktop Action Enqueue]

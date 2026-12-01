@@ -6,8 +6,7 @@
 
 #include <QFile>
 #include <QFileInfo>
-#include <QMimeDatabase>
-#include <QMimeType>
+#include <QMap>
 #include <QStringList>
 #include <QtTest>
 
@@ -77,41 +76,78 @@ void TestDesktopFile::filesComeAsUrlsAndEnqueueIsAnAction() {
     QVERIFY(enqueue.contains(QStringLiteral("%U")));
 }
 
-/// Whether the types the machine knows for @p fileName (by its extension) include one the file
-/// lists.
-static bool listedFor(const QString& fileName, const QStringList& types, QString* name = nullptr) {
-    QMimeDatabase database;
-    const QMimeType type = database.mimeTypeForFile(fileName, QMimeDatabase::MatchExtension);
-    if (!type.isValid() || type.isDefault()) {
-        return true; // this machine's database does not know the extension: nothing to check
-                     // against
-    }
-    QStringList names = type.aliases();
-    names.prepend(type.name());
-    if (name != nullptr) {
-        *name = type.name();
-    }
-    return std::any_of(names.cbegin(), names.cend(),
-                       [&types](const QString& n) { return types.contains(n); });
+namespace {
+
+/// What each extension the player reads is called by the MIME databases (shared-mime-info on Linux,
+/// Qt's own copy of it elsewhere: they disagree on a few, so any of the names will do). An empty
+/// list: no registered type.
+const QMap<QString, QStringList>& typesOf() {
+    static const QMap<QString, QStringList> types{
+        {"mp3", {"audio/mpeg"}},
+        {"mp2", {"audio/mp2", "audio/mpeg"}},
+        {"flac", {"audio/flac", "audio/x-flac"}},
+        {"ogg", {"audio/ogg", "audio/x-vorbis+ogg"}},
+        {"oga", {"audio/ogg", "audio/x-vorbis+ogg"}},
+        {"opus", {"audio/ogg", "audio/x-opus+ogg", "audio/opus"}},
+        {"spx", {"audio/x-speex", "audio/x-speex+ogg", "audio/speex"}},
+        {"wav", {"audio/vnd.wave", "audio/x-wav", "audio/wav"}},
+        {"w64", {}},
+        {"m4a", {"audio/mp4", "audio/x-m4a"}},
+        {"m4b", {"audio/x-m4b", "audio/m4b", "audio/mp4"}},
+        {"aac", {"audio/aac", "audio/x-aac"}},
+        {"ac3", {"audio/ac3"}},
+        {"wma", {"audio/x-ms-wma"}},
+        {"ape", {"audio/x-ape"}},
+        {"wv", {"audio/x-wavpack"}},
+        {"mpc", {"audio/x-musepack"}},
+        {"tta", {"audio/x-tta"}},
+        {"mka", {"audio/x-matroska"}},
+        {"aif", {"audio/x-aiff", "audio/aiff"}},
+        {"aiff", {"audio/x-aiff", "audio/aiff"}},
+        {"aifc", {"audio/x-aifc", "audio/x-aiff"}},
+        {"caf", {"audio/x-caf"}},
+        {"au", {"audio/basic"}},
+        {"dsf", {"audio/x-dsf"}},
+        {"dff", {"audio/x-dff"}},
+        {"m3u", {"audio/x-mpegurl", "audio/mpegurl"}},
+        {"m3u8", {"audio/x-mpegurl", "audio/mpegurl"}},
+        {"pls", {"audio/x-scpls", "application/pls+xml"}},
+    };
+    return types;
 }
+
+bool anyListed(const QStringList& candidates, const QStringList& types) {
+    return candidates.isEmpty() ||
+           std::any_of(candidates.cbegin(), candidates.cend(),
+                       [&types](const QString& name) { return types.contains(name); });
+}
+
+} // namespace
 
 void TestDesktopFile::everyPlayableExtensionHasAListedType() {
     const QStringList types = listed();
     QVERIFY(types.size() > 10);
+    // The table above must name every extension the player plays: a new one makes this fail until
+    // it is added there (and to the `.desktop` file).
+    QStringList unnamed;
     QStringList missing;
     for (const QString& extension : pulse::playlist::audioExtensions()) {
-        QString name;
-        if (!listedFor(QStringLiteral("x.") + extension, types, &name)) {
-            missing << QStringLiteral("%1 (%2)").arg(extension, name);
+        if (!typesOf().contains(extension)) {
+            unnamed << extension;
+        } else if (!anyListed(typesOf().value(extension), types)) {
+            missing << extension;
         }
     }
-    QVERIFY2(missing.isEmpty(), qPrintable(missing.join(QStringLiteral(", "))));
+    QVERIFY2(unnamed.isEmpty(),
+             qPrintable(QStringLiteral("not in the table: ") + unnamed.join(QStringLiteral(", "))));
+    QVERIFY2(missing.isEmpty(),
+             qPrintable(QStringLiteral("no listed type: ") + missing.join(QStringLiteral(", "))));
 }
 
 void TestDesktopFile::playlistsAreListed() {
     const QStringList types = listed();
-    for (const char* name : {"x.m3u", "x.m3u8", "x.pls"}) {
-        QVERIFY2(listedFor(QString::fromLatin1(name), types), name);
+    for (const char* extension : {"m3u", "m3u8", "pls"}) {
+        QVERIFY2(anyListed(typesOf().value(QString::fromLatin1(extension)), types), extension);
     }
 }
 
