@@ -15,7 +15,7 @@
 | Online lookup (step 9.3) | Qt Network (`QNetworkAccessManager`, only inside `pulse_online`, made at the first request): LRCLIB for lyrics, MusicBrainz + Cover Art Archive for covers; **off by default**, two switches in Options ▸ Online lookup; answers cached as small JSON files; tests use a web server on this machine |
 | Covers (step 9) | `QImageReader` / `QImage` (Qt Gui) decode and scale; thumbnails cached as JPEG / PNG files + a small binary index in the user's cache directory; served to QML by an asynchronous `QQuickImageProvider` — since 9.1 |
 | Database (step 8) | SQLite through Qt SQL (`QSQLITE`) — schema + migrations since 8.1; FTS5 full-text index since 8.4 (migration 2), duplicate index since 8.5 (migration 3) |
-| OS integration (step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (our own StatusNotifierItem tray since 10.1, MPRIS2 since 10.2), WinRT (SMTC, planned 10.3) |
+| OS integration (step 10) | KF6 KWindowSystem (KWin blur), DWM (Mica/Acrylic), QtDBus (our own StatusNotifierItem tray since 10.1, MPRIS2 since 10.2), WinRT (SMTC since 10.3) |
 | Skins (planned, step 7) | Hybrid design tokens + assets (SVG/PNG/fonts), then optional JSON layout. **Skins never contain executable code.** |
 | Tests | QtTest, run through CTest |
 | Lint / format | clang-format (enforced in CI), clang-tidy (opt-in) |
@@ -290,7 +290,7 @@ QML:  Covers.url(path) ─▶ CoverImage { path } ─▶ Image (async)   hasCove
 Settings.albumArtVisible / albumArtShaded ─▶ Main.qml: stacked = a 220 px panel RIGHT of the stack (`sideWidth`; the stack items get `rightMargin: sideWidth`; window wider by it; taller only by `sideExtra` = what the column — album art + lyrics, ADR-0042 — lacks of the stack's height; 280 px wide while the lyrics are shown) · detached = DetachedWindow "albumart" · PlayerModule button · View ▸ Album art / Alt+A
 ```
 
-- `CoverStore` is not a `QObject` and knows nothing of QML: it can serve MPRIS / SMTC (10.2, 10.3) with `thumbnailFile()` (a real file path). The image provider is the only Quick-aware piece.
+- `CoverStore` is not a `QObject` and knows nothing of QML: it serves MPRIS / SMTC (10.2, 10.3) with `thumbnailFile()` (a real file path). The image provider is the only Quick-aware piece.
 - Nothing is read until a view asks: the scanner does not look at covers (50 000 tracks would mean 50 000 tag reads at scan time); a row that is drawn asks, off the UI thread.
 - Everything that comes from outside is checked: embedded pictures and image files ≤ 24 MB, ≤ 40 megapixels, aspect ≤ 10:1, ≥ 8 px a side; the index is validated on load (magic, version, counts, and every thumbnail name must be exactly 40 hex digits + `.jpg` / `.png`, so a doctored index cannot name a path).
 
@@ -376,7 +376,11 @@ platform::MediaSession  (every platform; abstract QObject)
    request: signals play / pause / playPause / stop / next / previous / seekRequested(offset µs) / positionRequested(trackId, µs) / volume / repeat / shuffle / openRequested(url) / raise / quit
 Linux:   platform::MprisService : MediaSession  (Qt D-Bus only)   org.mpris.MediaPlayer2[.pulse | .pulse.instance<pid>]  @ /org/mpris/MediaPlayer2
             adaptors  org.mpris.MediaPlayer2 (root)  +  org.mpris.MediaPlayer2.Player     PropertiesChanged = only what differs (never Position) · Seeked
-Windows: (10.3) SMTC implements the same interface
+Windows: platform::SmtcSession : MediaSession  (every platform, tested; ADR-0047)      main.cpp: WinrtSmtcBackend + SmtcSession + the same MediaSessionController ; backend.attach(main window)
+            SmtcSession ─ setDisplay(SmtcDisplay{ Closed / Stopped / Playing / Paused, can*, title, artist, album, albumArtist, genres, trackNumber, artUrl, repeat, shuffle }) ─▶ SmtcBackend
+                        ─ setTimeline(SmtcTimeline{ length, position, canSeek })  only on a change / a seek / a drift > 2 s from Windows' own extrapolation
+                        ◀─ buttonPressed(Play / Pause / Stop / Next / Previous) · positionRequested(µs) · repeatRequested · shuffleRequested
+            SmtcBackend (abstract)  ◀─ WinrtSmtcBackend (Qt, Windows: window handle, re-posts Windows' thread to the GUI thread)  ─▶ winsmtc::Controls (WinrtSmtc.cpp, C++/WinRT, no Qt)
 C++:     ui::MediaSessionController(player, session, coverStore)     setOnlineCache(cache) · setOnlineEnabled(bool) · refreshArt()
             PlayerController  stateChanged / queueChanged / mediaChanged / shuffle / repeat / volume ─▶ one publish per event-loop turn ─▶ session.setState
                               positionChanged ─▶ session.setPosition        seeked(s) ─▶ session.announceSeek

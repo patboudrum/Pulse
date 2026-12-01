@@ -4,6 +4,7 @@
 #include "library/LibraryDatabase.h"
 #include "online/OnlineCache.h"
 #include "online/OnlineClient.h"
+#include "platform/MediaSession.h"
 #include "playlist/MediaFiles.h"
 #include "settings/EqualizerPresets.h"
 #include "settings/Settings.h"
@@ -27,10 +28,11 @@
 #include "ui/WaveformController.h"
 #include "ui/WindowGroup.h"
 #include "ui/WindowMemory.h"
-
-#ifdef PULSE_PLATFORM_MPRIS
-#include "platform/MediaSession.h"
+#if defined(PULSE_PLATFORM_MPRIS)
 #include "platform/linux/MprisService.h"
+#elif defined(PULSE_PLATFORM_SMTC)
+#include "platform/SmtcSession.h"
+#include "platform/windows/WinrtSmtcBackend.h"
 #endif
 
 #include <QCommandLineParser>
@@ -42,6 +44,7 @@
 #include <QString>
 #include <QThreadPool>
 #include <QUrl>
+#include <QWindow>
 #include <QtGlobal>
 
 #include <algorithm>
@@ -243,14 +246,23 @@ int main(int argc, char* argv[]) {
         &settings, &pulse::settings::Settings::onlineCoversChanged, &onlineCover,
         [&settings, &onlineCover] { onlineCover.setOnlineEnabled(settings.onlineCovers()); });
 
-#ifdef PULSE_PLATFORM_MPRIS
-    // PULSE in the desktop's media controls (MPRIS2: Plasma's media widget, KDE Connect, the media
-    // keys, `playerctl`…): the track, its cover and where it is go out, play / pause / next / seek
-    // / volume come back. Without a session bus it is simply not there. A cover fetched online
+#if defined(PULSE_PLATFORM_MPRIS) || defined(PULSE_PLATFORM_SMTC)
+    // PULSE in the desktop's media controls: the track, its cover and where it is go out, play /
+    // pause / next / seek come back. Linux: MPRIS2 (Plasma's media widget, KDE Connect, the media
+    // keys, `playerctl`…; volume too). Windows: the System Media Transport Controls (the media
+    // flyout, the lock screen, the media keys; the controls need the main window, attached below).
+    // Without a session bus / without the controls it is simply not there. A cover fetched online
     // earlier is offered too (the cache is only read: nothing is ever asked for the desktop).
     // Declared after everything it uses, so it goes first.
-    pulse::platform::MprisService mpris;
-    pulse::ui::MediaSessionController mediaSession(player, mpris, covers);
+#if defined(PULSE_PLATFORM_MPRIS)
+    pulse::platform::MprisService mediaBackend;
+    pulse::platform::MediaSession& mediaSessionImpl = mediaBackend;
+#else
+    pulse::platform::WinrtSmtcBackend smtcBackend;
+    pulse::platform::SmtcSession smtcSession(smtcBackend);
+    pulse::platform::MediaSession& mediaSessionImpl = smtcSession;
+#endif
+    pulse::ui::MediaSessionController mediaSession(player, mediaSessionImpl, covers);
     mediaSession.setOnlineCache(&onlineCache);
     mediaSession.setOnlineEnabled(settings.onlineCovers());
     QObject::connect(
@@ -258,10 +270,11 @@ int main(int argc, char* argv[]) {
         [&settings, &mediaSession] { mediaSession.setOnlineEnabled(settings.onlineCovers()); });
     QObject::connect(&onlineCover, &pulse::ui::OnlineCoverController::changed, &mediaSession,
                      [&mediaSession] { mediaSession.refreshArt(); });
-    // Raise / Quit from the desktop go the way the notification-area icon's menu does.
-    QObject::connect(&mpris, &pulse::platform::MediaSession::raiseRequested, &tray,
+    // Raise / Quit from the desktop (MPRIS only: SMTC has neither) go the way the
+    // notification-area icon's menu does.
+    QObject::connect(&mediaSessionImpl, &pulse::platform::MediaSession::raiseRequested, &tray,
                      &pulse::ui::TrayController::showWindow);
-    QObject::connect(&mpris, &pulse::platform::MediaSession::quitRequested, &tray,
+    QObject::connect(&mediaSessionImpl, &pulse::platform::MediaSession::quitRequested, &tray,
                      &pulse::ui::TrayController::quit);
 #endif
 
@@ -283,6 +296,12 @@ int main(int argc, char* argv[]) {
     // own: only the build folder's "Pulse/qmldir" next to it made `loadFromModule("Pulse", "Main")`
     // work. Load the main file by its resource URL instead; its sibling types resolve from ":/".
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
+#if defined(PULSE_PLATFORM_SMTC)
+    // The transport controls hang on a window: the main one.
+    if (!engine.rootObjects().isEmpty()) {
+        smtcBackend.attach(qobject_cast<QWindow*>(engine.rootObjects().constFirst()));
+    }
+#endif
 
     // What the library knew is listed, and the watched folders are looked at again for new, changed
     // and removed files (in the background; cheap when nothing changed).

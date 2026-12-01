@@ -66,6 +66,8 @@ set_tests_properties(test_libraryload PROPERTIES LABELS load TIMEOUT 900)
 pulse_add_test(test_playlistpersistence test_playlistpersistence.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)
 # The player in the desktop's media controls (10.2): the neutral part, on a fake session (no bus).
 pulse_add_test(test_mediasessioncontroller test_mediasessioncontroller.cpp LIBS pulse::ui pulse::platform pulse::online pulse::cover pulse::audio pulse::metadata pulse::playback pulse::playlist pulse::taglib)
+# SMTC (10.3): the rules of the Windows media controls, on a fake backend (run on every platform).
+pulse_add_test(test_smtcsession test_smtcsession.cpp LIBS pulse::platform)
 
 # The notification-area icon of Linux desktops (StatusNotifierItem + dbusmenu) is tested on a private session bus.
 if(UNIX AND NOT APPLE)
