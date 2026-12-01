@@ -46,4 +46,13 @@ TestCase {
         compare(clicked.count, 1)
         compare(middle.count, 1)
     }
+
+    // Phase 10.4: a message of the icon. With no notification area (offscreen) there is nothing to show it in: the
+    // call must simply be harmless.
+    function test_aMessageWithoutAShellIsHarmless() {
+        backend.visible = true
+        backend.notify("Title", "Artist — Album")
+        backend.visible = false
+        backend.notify("Title", "Artist — Album")
+    }
 }

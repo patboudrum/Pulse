@@ -138,6 +138,11 @@ class Settings : public QObject {
     /// quitting. Only in force while the icon is there (`trayIcon` and a notification area):
     /// without one the close button still quits. **Off by default** (ADR-0045).
     Q_PROPERTY(bool closeToTray READ closeToTray WRITE setCloseToTray NOTIFY closeToTrayChanged)
+    /// A desktop notification (title, artist, cover) when the track changes while PULSE is not the
+    /// window the user is looking at. **Off by default**: a program that talks over the desktop
+    /// unasked is a surprise (ADR-0048).
+    Q_PROPERTY(bool trackNotifications READ trackNotifications WRITE setTrackNotifications NOTIFY
+                   trackNotificationsChanged)
     /// The lyrics of a track that has none of its own may be looked up online (LRCLIB): its title,
     /// artist, album and length are sent. **Off by default**; only the user turns it on, in
     /// Options ▸ Online lookup, after reading what is sent (ADR-0043).
@@ -257,6 +262,8 @@ public:
     void setTrayIcon(bool shown);
     [[nodiscard]] bool closeToTray() const;
     void setCloseToTray(bool close);
+    [[nodiscard]] bool trackNotifications() const;
+    void setTrackNotifications(bool notify);
     [[nodiscard]] bool albumArtVisible() const;
     void setAlbumArtVisible(bool visible);
     [[nodiscard]] bool albumArtShaded() const;
@@ -316,6 +323,7 @@ signals:
     void libraryWatchChanged();
     void trayIconChanged();
     void closeToTrayChanged();
+    void trackNotificationsChanged();
     void onlineLyricsChanged();
     void onlineCoversChanged();
     void albumArtVisibleChanged();
@@ -359,6 +367,7 @@ private:
     bool m_libraryWatch = true;
     bool m_trayIcon = true;
     bool m_closeToTray = false;
+    bool m_trackNotifications = false;
     bool m_onlineLyrics = false;
     bool m_onlineCovers = false;
     bool m_albumArtVisible = false;

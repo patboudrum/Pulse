@@ -392,6 +392,25 @@ main.cpp (Linux):  MprisService + MediaSessionController after the player, cover
 - Track ids are a counter (`/org/pulse/Track/<n>`), new each time the loaded file changes; clients hand it back in `SetPosition`, which is how a stale position is refused.
 - No bus, no service: `active()` is false, every call is a no-op and the player is unaffected (same stance as the tray: a feature whose absence is not an error).
 
+### Instance unique, lancement, notifications (phase 10.4, ADR-0048)
+```
+main.cpp:  parser(files…, --enqueue/-e, --new-instance)  ─▶  LaunchRequest{ arguments, directory = cwd, enqueue }
+           platform::SingleInstance(name, lockFile).acquire(request)      (before settings / player / window; QLockFile around connect-or-listen)
+              ├─ Forwarded    another PULSE took it ({"v":1,…}\n ─▶ "ok\n")  ─▶ return 0
+              ├─ Primary      QLocalServer listening ─▶ launchRequested(LaunchRequest)  (validated: version, types, ≤ 4 MiB, ≤ 100 000 args, 5 s)
+              └─ Unreachable  could not tell (no lock / socket, instance silent)  ─▶ run on its own
+ui::LaunchHandler(player)   handle(request):  urlsFromArguments(args, directory) ─▶ enqueue ? addMedia : openMedia ;  showRequested() unless (enqueue && files)
+                            this launch's own request ─▶ handle ;  later ones ─▶ SingleInstance.launchRequested ─▶ handle ;  showRequested ─▶ Tray.showWindow
+
+MediaSessionController.published(state) ─▶ ui::TrackNotifier.onState        (QML singleton `TrackNotifier`; Settings.trackNotifications ─▶ enabled)
+   new track id + Playing + enabled + application not active ─▶ 300 ms ─▶ notificationRequested(title, "Artist\nAlbum", artFile)
+      Linux:   ─▶ platform::DesktopNotifier.notify ─▶ org.freedesktop.Notifications  GetCapabilities (once) · Notify(replaces_id = the last one, hints: image-path, desktop-entry, urgency 0)
+      Windows: ─▶ TrayIcon.qml.notify ─▶ TrayBackendWindows.notify ─▶ SystemTrayIcon.showMessage
+resources/linux/org.pulseplayer.Pulse.desktop  (Exec=pulse %U · MimeType · Action Enqueue: pulse --enqueue %U)  +  icon  — installed by `cmake --install`; desktopFileName = appId = MPRIS DesktopEntry
+```
+- The media keys are not handled here: they arrive as MPRIS / SMTC requests (above). A second route would fire twice on desktops that do both.
+- Everything the program must be able to do without is optional in the same way as the tray and MPRIS: no lock / socket ⇒ two windows, no bus / server ⇒ no notification.
+
 ### Internationalisation (phase 1.3)
 
 - Source language is **English** (`qsTr("...")`); French is `resources/translations/pulse_fr.ts`, compiled by

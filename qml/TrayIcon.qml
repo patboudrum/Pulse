@@ -46,6 +46,17 @@ Item {
         { id: "quit", text: qsTr("Quit") }
     ]
 
+    // A notification about the track that began (`TrackNotifier` decides when). On Linux the application hands it to
+    // the desktop's notification server itself; on Windows it is a message of the tray icon, so it needs the icon.
+    function notify(title, body) {
+        if (windows && windowsBackend.item !== null)
+            windowsBackend.item.notify(title, body.replace("\n", " — "))
+    }
+    Connections {
+        target: TrackNotifier
+        function onNotificationRequested(title, body, artFile) { root.notify(title, body) }
+    }
+
     // A menu entry was picked.
     function trigger(id) {
         if (id === "playpause")

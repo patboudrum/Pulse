@@ -20,6 +20,7 @@ QtObject {
     property bool waveformShaded: false
     property bool trayIcon: true
     property bool closeToTray: false
+    property bool trackNotifications: false
     property bool onlineLyrics: false
     property bool onlineCovers: false
     property string layoutMode: "stacked"

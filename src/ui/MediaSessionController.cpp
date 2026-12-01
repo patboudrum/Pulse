@@ -221,6 +221,7 @@ platform::MediaSessionState MediaSessionController::currentState() const {
 void MediaSessionController::publish() {
     m_published = currentState();
     m_session.setState(m_published);
+    emit published(m_published);
 }
 
 void MediaSessionController::onSeekRequested(qint64 offsetUs) {

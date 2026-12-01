@@ -24,6 +24,7 @@ MenuBar {
     property alias onlineCoversItem: onlineCoversItem
     property alias trayIconItem: trayIconItem
     property alias closeToTrayItem: closeToTrayItem
+    property alias trackNotificationsItem: trackNotificationsItem
 
     implicitHeight: 26
     padding: 0
@@ -134,6 +135,15 @@ MenuBar {
                 marked: Settings.closeToTray
                 enabled: Settings.trayIcon
                 onTriggered: Settings.closeToTray = !Settings.closeToTray
+            }
+            PulseMenuSeparator {}
+            // A desktop notification (title, artist, cover) when the track changes while PULSE is not the window in
+            // front. Off until asked for.
+            PulseMenuItem {
+                id: trackNotificationsItem
+                text: qsTr("Notify when the track changes")
+                marked: Settings.trackNotifications
+                onTriggered: Settings.trackNotifications = !Settings.trackNotifications
             }
         }
 

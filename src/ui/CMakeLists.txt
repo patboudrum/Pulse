@@ -58,6 +58,8 @@ qt_add_qml_module(pulse_ui
         IconProvider.h
         LanguageManager.cpp
         LanguageManager.h
+        LaunchHandler.cpp
+        LaunchHandler.h
         LibraryController.cpp
         LibraryController.h
         LibraryModels.cpp
@@ -87,6 +89,8 @@ qt_add_qml_module(pulse_ui
         SystemTray.h
         Theme.cpp
         Theme.h
+        TrackNotifier.cpp
+        TrackNotifier.h
         TrayController.cpp
         TrayController.h
         WaveformController.cpp

@@ -32,6 +32,7 @@ private slots:
     void libraryModuleIsHiddenByDefaultAndRemembered();
     void libraryWatchingIsOnByDefaultAndRemembered();
     void trayOptionsAreRemembered();
+    void trackNotificationsAreOffByDefaultAndRemembered();
     void onlineLookupIsOffByDefaultAndRemembered();
     void albumArtModuleIsHiddenByDefaultAndRemembered();
     void lyricsModuleIsHiddenByDefaultAndRemembered();
@@ -542,6 +543,28 @@ void TestSettings::trayOptionsAreRemembered() {
     Settings broken(pathIn(other));
     QVERIFY(broken.trayIcon());
     QVERIFY(!broken.closeToTray());
+}
+
+void TestSettings::trackNotificationsAreOffByDefaultAndRemembered() {
+    // A program that speaks to the desktop unasked is a surprise (ADR-0048): off until the user
+    // says yes.
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QVERIFY(!settings.trackNotifications());
+        QSignalSpy spy(&settings, &Settings::trackNotificationsChanged);
+        settings.setTrackNotifications(false); // no change: no signal
+        QCOMPARE(spy.count(), 0);
+        settings.setTrackNotifications(true);
+        QCOMPARE(spy.count(), 1);
+    }
+    Settings reloaded(pathIn(dir));
+    QVERIFY(reloaded.trackNotifications());
+
+    QTemporaryDir other;
+    writeFile(other.filePath(QStringLiteral("pulse.ini")), "[notifications]\ntrackChange=maybe\n");
+    Settings broken(pathIn(other));
+    QVERIFY(!broken.trackNotifications());
 }
 
 void TestSettings::onlineLookupIsOffByDefaultAndRemembered() {

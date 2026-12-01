@@ -17,6 +17,12 @@ Platform.SystemTrayIcon {
 
     icon.source: iconSource
 
+    // A message from the shell (a balloon, which Windows 10 / 11 shows as a notification), if the icon is up.
+    function notify(title, text) {
+        if (visible && supportsMessages)
+            showMessage(title, text, Platform.SystemTrayIcon.Information, 5000)
+    }
+
     onActivated: reason => {
         if (reason === Platform.SystemTrayIcon.Trigger)
             root.clicked()

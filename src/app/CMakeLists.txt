@@ -90,3 +90,16 @@ pulse_enable_warnings(pulse)
 if(WIN32)
     set_target_properties(pulse PROPERTIES WIN32_EXECUTABLE ON)
 endif()
+
+# Linux: what a desktop needs to know PULSE (ADR-0048): the launcher entry that makes it an "Open with" choice for audio
+# files (and a "Add to the PULSE playlist" action), and its icon, both named after the application id. The RPM and the
+# Flatpak (11.3) install the same files.
+if(UNIX AND NOT APPLE)
+    include(GNUInstallDirs)
+    install(TARGETS pulse RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/org.pulseplayer.Pulse.desktop"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/icons/app/pulse.png"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps"
+            RENAME "org.pulseplayer.Pulse.png")
+endif()

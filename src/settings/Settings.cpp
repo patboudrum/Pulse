@@ -39,6 +39,7 @@ const QString kKeyLibraryShaded = QStringLiteral("layout/libraryShaded");
 const QString kKeyLibraryWatch = QStringLiteral("library/watch");
 const QString kKeyTrayIcon = QStringLiteral("tray/icon");
 const QString kKeyCloseToTray = QStringLiteral("tray/closeToTray");
+const QString kKeyTrackNotifications = QStringLiteral("notifications/trackChange");
 const QString kKeyOnlineLyrics = QStringLiteral("online/lyrics");
 const QString kKeyOnlineCovers = QStringLiteral("online/covers");
 const QString kKeyAlbumArtVisible = QStringLiteral("layout/albumArtVisible");
@@ -254,6 +255,7 @@ void Settings::load() {
     m_libraryWatch = parseBool(m_store->value(kKeyLibraryWatch), m_libraryWatch);
     m_trayIcon = parseBool(m_store->value(kKeyTrayIcon), m_trayIcon);
     m_closeToTray = parseBool(m_store->value(kKeyCloseToTray), m_closeToTray);
+    m_trackNotifications = parseBool(m_store->value(kKeyTrackNotifications), m_trackNotifications);
     m_onlineLyrics = parseBool(m_store->value(kKeyOnlineLyrics), m_onlineLyrics);
     m_onlineCovers = parseBool(m_store->value(kKeyOnlineCovers), m_onlineCovers);
     m_albumArtVisible = parseBool(m_store->value(kKeyAlbumArtVisible), m_albumArtVisible);
@@ -553,6 +555,19 @@ void Settings::setCloseToTray(bool close) {
     m_closeToTray = close;
     store(kKeyCloseToTray, m_closeToTray);
     emit closeToTrayChanged();
+}
+
+bool Settings::trackNotifications() const {
+    return m_trackNotifications;
+}
+
+void Settings::setTrackNotifications(bool notify) {
+    if (notify == m_trackNotifications) {
+        return;
+    }
+    m_trackNotifications = notify;
+    store(kKeyTrackNotifications, m_trackNotifications);
+    emit trackNotificationsChanged();
 }
 
 bool Settings::onlineLyrics() const {

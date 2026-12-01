@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=PULSE
+GenericName=Music Player
+GenericName[fr]=Lecteur de musique
+Comment=A modern, skinnable music player
+Comment[fr]=Un lecteur de musique moderne et personnalisable par des thèmes
+Keywords=audio;music;player;media;playlist;library;equalizer;
+Keywords[fr]=audio;musique;lecteur;média;liste de lecture;bibliothèque;égaliseur;
+Exec=pulse %U
+TryExec=pulse
+Icon=org.pulseplayer.Pulse
+Terminal=false
+StartupNotify=false
+SingleMainWindow=true
+Categories=AudioVideo;Audio;Player;Qt;
+MimeType=audio/mpeg;audio/mp2;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/vorbis;audio/x-opus+ogg;audio/opus;audio/x-speex+ogg;audio/x-speex;audio/mp4;audio/x-m4a;audio/m4b;audio/x-m4b;audio/aac;audio/x-aac;audio/ac3;audio/x-wav;audio/wav;audio/vnd.wave;audio/x-aiff;audio/x-aifc;audio/aiff;audio/x-ms-wma;audio/x-ape;audio/x-wavpack;audio/x-musepack;audio/x-tta;audio/x-dsf;audio/x-dff;audio/x-matroska;audio/basic;audio/x-mpegurl;audio/mpegurl;audio/x-scpls;application/vnd.apple.mpegurl;
+Actions=Enqueue;
+
+[Desktop Action Enqueue]
+Name=Add to the PULSE playlist
+Name[fr]=Ajouter à la liste de lecture de PULSE
+Exec=pulse --enqueue %U
+Icon=media-playlist-append

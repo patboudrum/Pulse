@@ -66,6 +66,12 @@ set_tests_properties(test_libraryload PROPERTIES LABELS load TIMEOUT 900)
 pulse_add_test(test_playlistpersistence test_playlistpersistence.cpp LIBS pulse::ui pulse::audio pulse::metadata pulse::playback pulse::playlist)
 # The player in the desktop's media controls (10.2): the neutral part, on a fake session (no bus).
 pulse_add_test(test_mediasessioncontroller test_mediasessioncontroller.cpp LIBS pulse::ui pulse::platform pulse::online pulse::cover pulse::audio pulse::metadata pulse::playback pulse::playlist pulse::taglib)
+# One PULSE per user and what a launch asks for (10.4): the instance check over a local socket, the command line
+# turned into player commands, and when a new track is announced to the desktop.
+pulse_add_test(test_singleinstance test_singleinstance.cpp LIBS pulse::platform)
+pulse_add_test(test_launchhandler test_launchhandler.cpp LIBS pulse::ui pulse::platform pulse::audio pulse::metadata pulse::playback pulse::playlist)
+pulse_add_test(test_desktopfile test_desktopfile.cpp LIBS pulse::core pulse::playlist)
+pulse_add_test(test_tracknotifier test_tracknotifier.cpp LIBS pulse::ui pulse::platform)
 # SMTC (10.3): the rules of the Windows media controls, on a fake backend (run on every platform).
 pulse_add_test(test_smtcsession test_smtcsession.cpp LIBS pulse::platform)
 
@@ -74,4 +80,6 @@ if(UNIX AND NOT APPLE)
     pulse_add_test(test_statusnotifieritem test_statusnotifieritem.cpp LIBS pulse::platform Qt6::DBus)
     # The media controls of the desktop (MPRIS2), on a private session bus too.
     pulse_add_test(test_mprisservice test_mprisservice.cpp LIBS pulse::platform Qt6::DBus)
+    # Desktop notifications (org.freedesktop.Notifications), on a private session bus with a fake server (10.4).
+    pulse_add_test(test_desktopnotifier test_desktopnotifier.cpp LIBS pulse::platform Qt6::DBus)
 endif()

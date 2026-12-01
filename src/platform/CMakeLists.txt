@@ -5,6 +5,8 @@ set(PULSE_PLATFORM_SOURCES
     MediaSession.h
     NullWindowEffects.cpp
     NullWindowEffects.h
+    SingleInstance.cpp
+    SingleInstance.h
     SmtcBackend.cpp
     SmtcBackend.h
     SmtcSession.cpp
@@ -18,7 +20,9 @@ add_library(pulse::platform ALIAS pulse_platform)
 
 target_include_directories(pulse_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_features(pulse_platform PUBLIC cxx_std_20)
-target_link_libraries(pulse_platform PUBLIC Qt6::Gui)
+# The single-instance check talks over a local socket (QLocalServer: Qt Network).
+find_package(Qt6 6.8 REQUIRED COMPONENTS Network)
+target_link_libraries(pulse_platform PUBLIC Qt6::Gui Qt6::Network)
 
 if(WIN32)
     target_sources(pulse_platform PRIVATE windows/DwmWindowEffects.cpp windows/DwmWindowEffects.h)
@@ -38,6 +42,9 @@ elseif(UNIX AND NOT APPLE)
     target_compile_definitions(pulse_platform PUBLIC PULSE_PLATFORM_STATUSNOTIFIER)
     # The media controls of the desktop (MPRIS2), also over Qt D-Bus (ADR-0046).
     target_sources(pulse_platform PRIVATE linux/MprisService.cpp linux/MprisService.h)
+    # Desktop notifications (org.freedesktop.Notifications), the same way (ADR-0048).
+    target_sources(pulse_platform PRIVATE linux/DesktopNotifier.cpp linux/DesktopNotifier.h)
+    target_compile_definitions(pulse_platform PUBLIC PULSE_PLATFORM_NOTIFICATIONS)
     target_compile_definitions(pulse_platform PUBLIC PULSE_PLATFORM_MPRIS)
     target_link_libraries(pulse_platform PUBLIC Qt6::DBus)
     # KWin blur needs KF6 KWindowSystem (kf6-kwindowsystem-devel on Fedora). Optional: without it the

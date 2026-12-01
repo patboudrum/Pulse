@@ -54,6 +54,11 @@ public:
     /// The state as it was last published (for the tests).
     [[nodiscard]] const platform::MediaSessionState& state() const { return m_published; }
 
+signals:
+    /// The state was just given to the session (once per turn of the event loop, whatever
+    /// changed; the cover of a track arrives as a second one). The desktop notifications read it.
+    void published(const pulse::platform::MediaSessionState& state);
+
 private:
     void onMediaChanged();
     void schedulePublish();

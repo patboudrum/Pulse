@@ -5,6 +5,7 @@
 #include "online/OnlineCache.h"
 #include "online/OnlineClient.h"
 #include "platform/MediaSession.h"
+#include "platform/SingleInstance.h"
 #include "playlist/MediaFiles.h"
 #include "settings/EqualizerPresets.h"
 #include "settings/Settings.h"
@@ -14,6 +15,7 @@
 #include "ui/Fonts.h"
 #include "ui/IconProvider.h"
 #include "ui/LanguageManager.h"
+#include "ui/LaunchHandler.h"
 #include "ui/LibraryController.h"
 #include "ui/LyricsController.h"
 #include "ui/MediaSessionController.h"
@@ -24,11 +26,13 @@
 #include "ui/SkinManager.h"
 #include "ui/SpectrumProvider.h"
 #include "ui/Theme.h"
+#include "ui/TrackNotifier.h"
 #include "ui/TrayController.h"
 #include "ui/WaveformController.h"
 #include "ui/WindowGroup.h"
 #include "ui/WindowMemory.h"
 #if defined(PULSE_PLATFORM_MPRIS)
+#include "platform/linux/DesktopNotifier.h"
 #include "platform/linux/MprisService.h"
 #elif defined(PULSE_PLATFORM_SMTC)
 #include "platform/SmtcSession.h"
@@ -69,6 +73,11 @@ int main(int argc, char* argv[]) {
         pulse::core::appVersion().data(), static_cast<qsizetype>(pulse::core::appVersion().size()));
     QGuiApplication::setApplicationName(name);
     QGuiApplication::setApplicationVersion(version);
+    // The name of the application's `.desktop` file: how the desktop pairs the window (Wayland's
+    // app id) and the media controls with the icon and the name (ADR-0048).
+    const auto appId = QString::fromUtf8(pulse::core::appId().data(),
+                                         static_cast<qsizetype>(pulse::core::appId().size()));
+    QGuiApplication::setDesktopFileName(appId);
     // Inter and JetBrains Mono, named by the theme tokens, ship with the application.
     pulse::ui::registerBundledFonts();
 
@@ -79,7 +88,28 @@ int main(int argc, char* argv[]) {
     parser.addPositionalArgument(QStringLiteral("files"),
                                  QStringLiteral("Audio files or folders to play."),
                                  QStringLiteral("[files...]"));
+    const QCommandLineOption enqueueOption(
+        {QStringLiteral("e"), QStringLiteral("enqueue")},
+        QStringLiteral("Add the files to the playlist instead of replacing it."));
+    const QCommandLineOption newInstanceOption(
+        QStringLiteral("new-instance"),
+        QStringLiteral("Start a separate PULSE even if one is already running."));
+    parser.addOption(enqueueOption);
+    parser.addOption(newInstanceOption);
     parser.process(app);
+
+    // One PULSE per user: a second launch (a double click on a file, "Open with", the command line)
+    // hands what it was asked to the running one, which shows its window, and exits at once. The
+    // check comes before anything is read or created; if it cannot be settled this one just runs.
+    // Relative paths are taken from the directory the command was run in.
+    const pulse::platform::LaunchRequest launch{parser.positionalArguments(), QDir::currentPath(),
+                                                parser.isSet(enqueueOption)};
+    pulse::platform::SingleInstance instance(pulse::platform::SingleInstance::defaultServerName(),
+                                             pulse::platform::SingleInstance::defaultLockPath());
+    if (!parser.isSet(newInstanceOption) &&
+        instance.acquire(launch) == pulse::platform::SingleInstance::Outcome::Forwarded) {
+        return 0;
+    }
 
     // User preferences (QML singleton `Settings`). Created first: everything below restores from
     // it.
@@ -246,6 +276,26 @@ int main(int argc, char* argv[]) {
         &settings, &pulse::settings::Settings::onlineCoversChanged, &onlineCover,
         [&settings, &onlineCover] { onlineCover.setOnlineEnabled(settings.onlineCovers()); });
 
+    // When the desktop is told that the track changed (QML singleton `TrackNotifier`; the Windows
+    // tray icon shows it, on Linux the notification server below). Off until the user asks.
+    // Declared before the media session, whose state it reads.
+    pulse::ui::TrackNotifier trackNotifier(nullptr);
+    trackNotifier.setEnabled(settings.trackNotifications());
+    QObject::connect(
+        &settings, &pulse::settings::Settings::trackNotificationsChanged, &trackNotifier,
+        [&settings, &trackNotifier] { trackNotifier.setEnabled(settings.trackNotifications()); });
+    // A track the user is looking at needs no announcement.
+    trackNotifier.setAppActive(app.applicationState() == Qt::ApplicationActive);
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &trackNotifier,
+                     [&trackNotifier](Qt::ApplicationState state) {
+                         trackNotifier.setAppActive(state == Qt::ApplicationActive);
+                     });
+#ifdef PULSE_PLATFORM_NOTIFICATIONS
+    pulse::platform::DesktopNotifier desktopNotifier(name, appId);
+    QObject::connect(&trackNotifier, &pulse::ui::TrackNotifier::notificationRequested,
+                     &desktopNotifier, &pulse::platform::DesktopNotifier::notify);
+#endif
+
 #if defined(PULSE_PLATFORM_MPRIS) || defined(PULSE_PLATFORM_SMTC)
     // PULSE in the desktop's media controls: the track, its cover and where it is go out, play /
     // pause / next / seek come back. Linux: MPRIS2 (Plasma's media widget, KDE Connect, the media
@@ -255,7 +305,7 @@ int main(int argc, char* argv[]) {
     // earlier is offered too (the cache is only read: nothing is ever asked for the desktop).
     // Declared after everything it uses, so it goes first.
 #if defined(PULSE_PLATFORM_MPRIS)
-    pulse::platform::MprisService mediaBackend;
+    pulse::platform::MprisService mediaBackend(appId);
     pulse::platform::MediaSession& mediaSessionImpl = mediaBackend;
 #else
     pulse::platform::WinrtSmtcBackend smtcBackend;
@@ -263,6 +313,8 @@ int main(int argc, char* argv[]) {
     pulse::platform::MediaSession& mediaSessionImpl = smtcSession;
 #endif
     pulse::ui::MediaSessionController mediaSession(player, mediaSessionImpl, covers);
+    QObject::connect(&mediaSession, &pulse::ui::MediaSessionController::published, &trackNotifier,
+                     &pulse::ui::TrackNotifier::onState);
     mediaSession.setOnlineCache(&onlineCache);
     mediaSession.setOnlineEnabled(settings.onlineCovers());
     QObject::connect(
@@ -311,14 +363,15 @@ int main(int argc, char* argv[]) {
                      [&settings, &library] { library.setWatching(settings.libraryWatch()); });
     library.start();
 
-    // Files and folders named on the command line replace the (empty) playlist and start playing.
-    // Relative paths are taken from the directory the command was run in. TODO(phase 10.4): a
-    // second launch hands its arguments to the running instance instead.
-    const QList<QUrl> toOpen =
-        pulse::playlist::urlsFromArguments(parser.positionalArguments(), QDir::currentPath());
-    if (!toOpen.isEmpty()) {
-        player.openMedia(toOpen);
-    }
+    // What this launch was asked to play (files and folders named on the command line replace the
+    // playlist and start playing; `--enqueue` adds to it), then what later launches ask: they
+    // arrive here from `SingleInstance`, and bring the window to the front.
+    pulse::ui::LaunchHandler launchHandler(player);
+    launchHandler.handle(launch);
+    QObject::connect(&launchHandler, &pulse::ui::LaunchHandler::showRequested, &tray,
+                     &pulse::ui::TrayController::showWindow);
+    QObject::connect(&instance, &pulse::platform::SingleInstance::launchRequested, &launchHandler,
+                     &pulse::ui::LaunchHandler::handle);
 
     return QGuiApplication::exec();
 }

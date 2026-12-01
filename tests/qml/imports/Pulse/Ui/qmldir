@@ -17,4 +17,5 @@ singleton Waveform 1.0 Waveform.qml
 WaveformView 1.0 WaveformView.qml
 singleton DisplayFormat 1.0 DisplayFormat.qml
 singleton Tray 1.0 Tray.qml
+singleton TrackNotifier 1.0 TrackNotifier.qml
 SystemTray 1.0 SystemTray.qml

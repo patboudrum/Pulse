@@ -191,6 +191,16 @@ TestCase {
         compare(Settings.trayIcon, true)
         Settings.closeToTray = false
     }
+    // Phase 10.4: a notification when the track changes is an option of the same submenu, off until asked for.
+    function test_trackNotificationsAreAnOptionOffByDefault() {
+        Settings.trackNotifications = false
+        compare(menuBar.trackNotificationsItem.marked, false)
+        menuBar.trackNotificationsItem.triggered()
+        compare(Settings.trackNotifications, true)
+        compare(menuBar.trackNotificationsItem.marked, true)
+        menuBar.trackNotificationsItem.triggered()
+        compare(Settings.trackNotifications, false)
+    }
     function test_shortcutLabels() {
         compare(actions.play.shortcutText, "X")
         compare(actions.seekForward.shortcutText, "→")

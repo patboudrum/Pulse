@@ -1063,6 +1063,10 @@
         <translation>Fermer la fenêtre garde PULSE dans l’icône</translation>
     </message>
     <message>
+        <source>Notify when the track changes</source>
+        <translation>Notifier à chaque changement de piste</translation>
+    </message>
+    <message>
         <source>Online lookup</source>
         <translation>Recherche en ligne</translation>
     </message>
