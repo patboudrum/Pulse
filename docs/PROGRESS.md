@@ -2,6 +2,8 @@
 
 Légende : ✅ fait · 🔄 en cours · ⏳ à faire
 
+**État : toutes les étapes du plan (0 à 11) sont faites et validées. Version 1.0.0 prête, pas encore étiquetée ni publiée (voir « Prochaine action »).**
+
 ## Décisions clés (voir `docs/DECISIONS.md`)
 - Techno : **Qt 6.8+ / QML + C++20**, CMake. Licence **GPL-3.0-or-later**. ID provisoire `org.pulseplayer.Pulse`.
 - Skins : **hybride** (tokens + assets, puis layout JSON), **jamais de code exécutable** dans un skin.
@@ -48,7 +50,7 @@ Légende : ✅ fait · 🔄 en cours · ⏳ à faire
 - ✅ 10.1 Tray / StatusNotifierItem + « fermer = réduire » (validée) · ✅ 10.2 MPRIS2 (validée) · ✅ 10.3 SMTC (validée) · ✅ 10.4 Instance unique, `--enqueue`, associations de fichiers (Linux), notification de changement de piste ; touches média = MPRIS / SMTC déjà en place ; **raccourcis globaux non faits, reportés après la phase 11** (validée)
 
 ## Étape 11 — Finition
-- ✅ 11.1 Optimisation (validée : l'utilisateur est passé à la 11.2) · ✅ 11.2 Accessibilité, HiDPI, QA manuelle (validée : le test Windows est fait, l'utilisateur est passé à la 11.3) · 🔄 11.3 Packaging (installeur Windows Inno Setup + copie portable, RPM, Flatpak, vcpkg figé ; code + vérifications Linux terminés, en attente du CI Windows et de la QA §7) · ✅ 11.4 Documentation, `CHANGELOG`, préparation de la version (guide FR/EN, `CHANGELOG.md`, `docs/RELEASE.md`, `THIRD_PARTY.md` revu, captures du metainfo, test de cohérence des versions ; version **1.0.0** non étiquetée ; validée)
+- ✅ 11.1 Optimisation (validée : l'utilisateur est passé à la 11.2) · ✅ 11.2 Accessibilité, HiDPI, QA manuelle (validée : le test Windows est fait, l'utilisateur est passé à la 11.3) · ✅ 11.3 Packaging (installeur Windows Inno Setup + copie portable, RPM, Flatpak, vcpkg figé ; validée : l'utilisateur est passé à la 11.4) · ✅ 11.4 Documentation, `CHANGELOG`, préparation de la version (guide FR/EN, `CHANGELOG.md`, `docs/RELEASE.md`, `THIRD_PARTY.md` revu, captures du metainfo, test de cohérence des versions ; version **1.0.0** non étiquetée ; validée : dernière phase du plan)
 
 ## État de l'environnement de dev (poste actuel)
 - Fedora, GCC 16, CMake 4.3, Qt 6.11.2 (système). Ninja et clang-format installés via `pip --user` (`~/.local/bin`).
@@ -518,4 +520,12 @@ Légende : ✅ fait · 🔄 en cours · ⏳ à faire
 - Phase 11.4 : **non vérifié / limites** : (1) **les captures sont rendues hors écran** : le spectre y est dessiné par un harnais temporaire (le rendu logiciel ne sait pas dessiner le vrai), sans flou derrière la fenêtre ; à refaire sur un vrai bureau avant une fiche de logiciel ; (2) **le texte des guides n'a pas été relu par quelqu'un d'autre** ; les noms de menus viennent du code et des traductions, les comportements du code, mais rien n'a été essayé à la main sur Windows ; (3) la copie de `CHANGELOG.md` / `docs/` dans le dossier de l'installeur (workflow Windows) n'a pas tourné ; (4) **rien n'est étiqueté ni publié** : version passée à 1.0.0, pas de tag, pas de release GitHub ; (5) signature, Flathub, winget : voir `docs/RELEASE.md`.
 
 ## Prochaine action
-La phase 11.4 est validée. Pour la release **1.0.0** : la QA à la main (`docs/QA.md`), des vraies captures d'écran, puis suivre `docs/RELEASE.md` (étiquette, artefacts du CI, release GitHub). Les points reportés restent : raccourcis globaux (10.4), signature du code, soumission Flathub (identifiant `io.github.patboudrum.Pulse`), passage Orca / Narrateur.
+Le développement prévu est terminé. Reste la **mise en circulation de la 1.0.0** et les points reportés.
+
+**Pour publier la 1.0.0** (procédure détaillée : `docs/RELEASE.md`) :
+1. Passer la QA à la main de `docs/QA.md` sur Windows 11 et Fedora KDE (Wayland et X11), remplir son journal.
+2. Prendre de vraies captures d'écran sur un bureau (celles de `docs/screenshots/` sont rendues hors écran, sans vrai spectre ni flou) et les remplacer.
+3. Corriger la date du metainfo, du `CHANGELOG.md` et du `%changelog` du spec si l'étiquette est posée un autre jour que le 2026-12-02.
+4. `git tag -a v1.0.0`, pousser, récupérer les artefacts du workflow *Windows package*, créer la release GitHub avec `SHA256SUMS` (en précisant que les fichiers Windows ne sont pas signés).
+
+**Reporté (rien de prévu, chacun a une condition dans `docs/RELEASE.md`)** : raccourcis clavier globaux (10.4) ; passage complet avec Orca et Narrateur ; signature du code Windows ; soumission Flathub (identifiant `io.github.patboudrum.Pulse`) ; winget, Scoop, Chocolatey ; Copr ; Windows ARM64.
