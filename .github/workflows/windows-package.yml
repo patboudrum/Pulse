@@ -1,9 +1,13 @@
 name: Windows package
 
-# Builds a self-contained Windows (x64) copy of PULSE that can be downloaded from the run page and
-# tested by unzipping it: no Qt, vcpkg or Visual Studio needed on the test machine.
+# Builds PULSE for Windows (x64) and publishes it in two forms, from the run page (section "Artifacts"):
+#  - Pulse-windows-x64-setup: the installer (Inno Setup; per user, no administrator rights needed);
+#  - Pulse-windows-x64-portable: a zip to unzip anywhere (a marker file next to pulse.exe keeps the settings, the
+#    library and the caches in a "data" folder beside it instead of the user's profile).
+# Neither needs Qt, vcpkg or Visual Studio on the machine that runs it. Both are tested here: the portable copy and the
+# installed one must start; the installer must install, register the file types and uninstall cleanly.
 # Run it by hand: Actions > "Windows package" > Run workflow. It also runs on every push to main
-# and on version tags (v*).
+# and on version tags (v*). The executable and the installer are not signed (SmartScreen will warn).
 
 on:
   push:
@@ -48,11 +52,22 @@ jobs:
           key: vcpkg-win-${{ hashFiles('vcpkg.json') }}
           restore-keys: vcpkg-win-
 
-      - name: Prepare the vcpkg cache folder and point the CMake presets at the runner's vcpkg
+      # vcpkg is fetched at the commit named by "builtin-baseline" in vcpkg.json (ADR-0051): the same versions of
+      # FFmpeg, TagLib... on every run, whatever the runner image ships. Its version files must be at least as
+      # recent as the baseline, so the runner's own copy is not used.
+      - name: Get vcpkg at the pinned baseline
         shell: bash
         run: |
-          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
-          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sha=$(python -c "import json; print(json.load(open('vcpkg.json'))['builtin-baseline'])")
+          root="$RUNNER_TEMP/vcpkg"
+          mkdir -p "$root" "$VCPKG_DEFAULT_BINARY_CACHE"
+          cd "$root"
+          git init -q
+          git remote add origin https://github.com/microsoft/vcpkg
+          git fetch -q --depth 1 origin "$sha"
+          git checkout -q FETCH_HEAD
+          cmd //c "bootstrap-vcpkg.bat -disableMetrics"
+          echo "VCPKG_ROOT=$root" >> "$GITHUB_ENV"
 
       # Warnings are not errors here: this workflow must deliver a build to test; the CI workflow is the
       # strict one (tests and warnings as errors).
@@ -124,8 +139,6 @@ jobs:
 
           Copy-Item LICENSE $stage
           Copy-Item docs/THIRD_PARTY.md $stage
-          "Unzip this folder anywhere and run pulse.exe. PULSE is GPL-3.0-or-later (LICENSE)." |
-            Set-Content (Join-Path $stage "README.txt")
 
       - name: Check that the essential files are there
         shell: pwsh
@@ -156,32 +169,38 @@ jobs:
             throw "Missing from the package: $($missing -join ', ')"
           }
 
-      - name: Zip
+      # ---- Portable copy: the same folder plus the marker that moves the data next to the executable ----
+      - name: Make the portable copy
         shell: pwsh
         run: |
           $short = "${{ github.sha }}".Substring(0, 7)
-          Compress-Archive -Path dist/Pulse -DestinationPath "dist/Pulse-windows-x64-$short.zip"
+          Copy-Item dist/Pulse dist/Pulse-portable -Recurse
+          "PULSE portable marker: while this file is next to pulse.exe, the settings, the library and the caches are kept in the 'data' folder beside it. Delete this file to use the user profile instead." |
+            Set-Content dist/Pulse-portable/pulse.portable
+          @"
+          PULSE (portable copy)
+          ---------------------
+          Unzip this folder anywhere (a USB stick works) and run pulse.exe. Nothing is installed or written
+          elsewhere: your settings, library and caches are in the 'data' folder next to pulse.exe, so you can
+          move or delete the whole folder. To use your user profile instead, delete the file 'pulse.portable'.
 
-      - name: Upload the package
-        uses: actions/upload-artifact@v4
-        with:
-          name: Pulse-windows-x64
-          path: dist/Pulse-windows-x64-*.zip
-          if-no-files-found: error
-          retention-days: 30
+          Windows may warn about an unknown publisher: the program is not signed.
+          PULSE is GPL-3.0-or-later (LICENSE); third-party libraries: THIRD_PARTY.md.
+          "@ -replace "(?m)^ {10}", "" | Set-Content dist/Pulse-portable/README.txt
+          Compress-Archive -Path dist/Pulse-portable -DestinationPath "dist/Pulse-windows-x64-portable-$short.zip"
 
-      # Starts the packaged executable alone and lets it run for a few seconds: a missing DLL or a
-      # start-up crash ends the process at once (e.g. exit code 0xC0000135), a healthy start keeps it
-      # running. (`--version` cannot be used: on Windows Qt shows it in a message box and waits.)
-      # Qt's messages are forced to stderr and captured so that the reason of a failure is published.
-      - name: Smoke test (start pulse.exe, it must stay up)
+      # Starts the portable executable alone and lets it run for a few seconds: a missing DLL or a start-up crash
+      # ends the process at once (e.g. exit code 0xC0000135), a healthy start keeps it running. Its data must
+      # appear in the "data" folder next to it. (`--version` cannot be used: on Windows Qt shows it in a message
+      # box and waits.) Qt's messages are forced to stderr and captured so that the reason of a failure is published.
+      - name: Smoke test of the portable copy (it must stay up and keep its data beside it)
         timeout-minutes: 3
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
           $env:QT_FORCE_STDERR_LOGGING = "1"
           $env:QML_IMPORT_TRACE = "1"
-          $p = Start-Process -FilePath "dist/Pulse/pulse.exe" -PassThru `
+          $p = Start-Process -FilePath "dist/Pulse-portable/pulse.exe" -PassThru `
                  -RedirectStandardError smoke/stderr.txt -RedirectStandardOutput smoke/stdout.txt
           Start-Sleep -Seconds 10
           if ($p.HasExited) {
@@ -192,11 +211,24 @@ jobs:
                    Select-Object -Last 40
             $msg = ($log -join "`n") -replace "%", "%25" -replace "`r", "" -replace "`n", "%0A"
             Write-Output "::error title=Smoke test log::$msg"
-            Write-Output "::error title=Smoke test::pulse.exe exited by itself with code $code"
+            Write-Output "::error title=Smoke test::pulse.exe exited by itself with code $($code)"
             exit 1
           }
           "pulse.exe is running (pid $($p.Id)), stopping it"
           Stop-Process -Id $p.Id -Force
+          Start-Sleep -Seconds 1
+          $data = "dist/Pulse-portable/data"
+          if (-not (Test-Path $data)) { throw "the portable copy did not create its data folder" }
+          Get-ChildItem $data -Recurse | ForEach-Object { $_.FullName }
+          if (-not (Test-Path "$data/library.db")) { throw "the portable copy did not keep its library in data/" }
+
+      - name: Upload the portable copy
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pulse-windows-x64-portable
+          path: dist/Pulse-windows-x64-portable-*.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload the smoke test logs
         if: ${{ failure() }}
@@ -204,4 +236,81 @@ jobs:
         with:
           name: smoke-test-logs
           path: smoke/
+          if-no-files-found: ignore
+
+      # ---- Installer ----
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found after installing Inno Setup" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^\s+VERSION\s+(\d+\.\d+\.\d+)' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if (-not $version) { throw "project version not found in CMakeLists.txt" }
+          "Version: $version"
+          & $env:ISCC "/DMyAppVersion=$version" "/DSourceDir=$((Resolve-Path dist/Pulse).Path)" packaging/windows/pulse.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+          Get-ChildItem dist -Filter *-setup.exe | ForEach-Object { "$($_.Name)  $([math]::Round($_.Length / 1MB, 1)) MB" }
+
+      # Installs for the current user, silently, into a temporary folder; checks what the installer promises
+      # (files, shortcut, the file types in the registry), starts the installed program, then uninstalls and checks
+      # that nothing is left behind.
+      - name: Test the installer (install, start, uninstall)
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist -Filter *-setup.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "PulseInstalled"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/TASKS=associate", "/DIR=`"$dir`"", "/LOG=`"$PWD\install.log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 40; throw "the installer exited with $($p.ExitCode)" }
+          foreach ($f in "pulse.exe", "Qt6Core.dll", "unins000.exe") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f is not in the install folder" }
+          }
+          if (Test-Path (Join-Path $dir "pulse.portable")) { throw "the installed copy must not be portable" }
+          $menu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\PULSE.lnk"
+          if (-not (Test-Path $menu)) { throw "no Start menu shortcut: $menu" }
+          foreach ($key in "HKCU:\Software\Classes\PULSE.MediaFile\shell\open\command",
+                           "HKCU:\Software\Classes\PULSE.MediaFile\shell\enqueue\command",
+                           "HKCU:\Software\Classes\Applications\pulse.exe\shell\open\command",
+                           "HKCU:\Software\PULSE\Capabilities\FileAssociations") {
+            if (-not (Test-Path $key)) { throw "missing registry key $key" }
+          }
+          foreach ($ext in ".mp3", ".flac", ".m3u8") {
+            $props = Get-ItemProperty "HKCU:\Software\Classes\$ext\OpenWithProgids" -ErrorAction SilentlyContinue
+            if ($null -eq $props -or $null -eq $props.PSObject.Properties["PULSE.MediaFile"]) { throw "$ext is not registered" }
+          }
+          $run = Start-Process -FilePath (Join-Path $dir "pulse.exe") -PassThru
+          Start-Sleep -Seconds 10
+          if ($run.HasExited) { throw "the installed pulse.exe exited by itself with code $($run.ExitCode)" }
+          Stop-Process -Id $run.Id -Force
+          Start-Sleep -Seconds 1
+          # Uninstall.
+          $u = Start-Process (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "the uninstaller exited with $($u.ExitCode)" }
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $dir "pulse.exe")) { throw "pulse.exe is still there after the uninstall" }
+          if (Test-Path $menu) { throw "the Start menu shortcut is still there" }
+          if (Test-Path "HKCU:\Software\Classes\PULSE.MediaFile") { throw "the PULSE.MediaFile registry key is still there" }
+          if (Test-Path "HKCU:\Software\PULSE") { throw "the HKCU:\Software\PULSE registry key is still there" }
+          "installed, started and uninstalled cleanly"
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pulse-windows-x64-setup
+          path: dist/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the installer logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-logs
+          path: install.log
           if-no-files-found: ignore

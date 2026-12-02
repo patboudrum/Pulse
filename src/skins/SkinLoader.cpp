@@ -1,5 +1,6 @@
 #include "skins/SkinLoader.h"
 
+#include "core/PortableMode.h"
 #include "skins/SkinPackage.h"
 
 #include <QBuffer>
@@ -217,6 +218,9 @@ SkinCatalog::SkinCatalog(QString builtinDir, QString userDir)
     : m_builtinDir(std::move(builtinDir)), m_userDir(std::move(userDir)) {}
 
 QString SkinCatalog::defaultUserDir() {
+    if (const std::string portable = core::portableDataDirUtf8(); !portable.empty()) {
+        return QString::fromStdString(portable) + u"/skins"_s; // a portable copy (ADR-0051)
+    }
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (base.isEmpty()) {
         return {};

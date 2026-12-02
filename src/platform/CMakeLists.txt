@@ -27,7 +27,9 @@ target_link_libraries(pulse_platform PUBLIC Qt6::Gui Qt6::Network)
 if(WIN32)
     target_sources(pulse_platform PRIVATE windows/DwmWindowEffects.cpp windows/DwmWindowEffects.h)
     target_compile_definitions(pulse_platform PRIVATE PULSE_PLATFORM_DWM)
-    target_link_libraries(pulse_platform PRIVATE dwmapi)
+    target_link_libraries(pulse_platform PRIVATE dwmapi shell32)
+    # The taskbar / media-flyout identity of the process (ADR-0051).
+    target_sources(pulse_platform PRIVATE windows/AppUserModelId.cpp windows/AppUserModelId.h)
     # The media flyout, lock screen and media keys (System Media Transport Controls), through
     # C++/WinRT: header-only (the Windows SDK's `cppwinrt` folder, on the include path of a Visual
     # Studio command prompt), plus WindowsApp.lib for the runtime (ADR-0047).

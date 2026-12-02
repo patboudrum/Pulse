@@ -18,8 +18,19 @@ target_compile_definitions(pulse_miniaudio PUBLIC
 find_package(Threads REQUIRED)
 target_link_libraries(pulse_miniaudio PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
 
-# KissFFT (BSD-3-Clause, from vcpkg): single-precision real FFT for the spectrum analyzer.
-find_package(kissfft CONFIG REQUIRED)
+# KissFFT (BSD-3-Clause): single-precision real FFT for the spectrum analyzer. From vcpkg (or any install that
+# ships its CMake config); if there is none (a distribution package build: Fedora has no KISS FFT package) the
+# unmodified copy in third_party/kissfft is compiled instead (ADR-0051).
+find_package(kissfft CONFIG QUIET)
+if(NOT TARGET kissfft::kissfft-float)
+    message(STATUS "PULSE: no installed KISS FFT, using the copy in third_party/kissfft")
+    enable_language(C)
+    set(PULSE_KISSFFT_DIR "${PROJECT_SOURCE_DIR}/third_party/kissfft")
+    add_library(pulse_kissfft STATIC "${PULSE_KISSFFT_DIR}/kiss_fft.c" "${PULSE_KISSFFT_DIR}/kiss_fftr.c")
+    target_include_directories(pulse_kissfft SYSTEM PUBLIC "${PULSE_KISSFFT_DIR}")
+    set_target_properties(pulse_kissfft PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_library(kissfft::kissfft-float ALIAS pulse_kissfft)
+endif()
 
 add_library(pulse_audio STATIC
     AudioEngine.cpp

@@ -1,5 +1,6 @@
 #include "audio/AudioEngine.h"
 #include "core/AppInfo.h"
+#include "core/PortableMode.h"
 #include "cover/CoverStore.h"
 #include "library/LibraryDatabase.h"
 #include "online/OnlineCache.h"
@@ -31,6 +32,9 @@
 #include "ui/WaveformController.h"
 #include "ui/WindowGroup.h"
 #include "ui/WindowMemory.h"
+#if defined(Q_OS_WIN)
+#include "platform/windows/AppUserModelId.h"
+#endif
 #if defined(PULSE_PLATFORM_MPRIS)
 #include "platform/linux/DesktopNotifier.h"
 #include "platform/linux/MprisService.h"
@@ -54,6 +58,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 
 int main(int argc, char* argv[]) {
 #ifdef Q_OS_LINUX
@@ -76,7 +81,19 @@ int main(int argc, char* argv[]) {
             qputenv("QT_SCALE_FACTOR", QByteArray::number(percent / 100.0, 'f', 2));
         }
     }
+#ifdef Q_OS_WIN
+    // The identity Windows groups the taskbar button by and names the media controls after; the
+    // installer's shortcut carries the same one (ADR-0051). Before any window exists.
+    pulse::platform::setAppUserModelId(QString::fromUtf8(
+        pulse::core::appId().data(), static_cast<qsizetype>(pulse::core::appId().size())));
+#endif
     QGuiApplication app(argc, argv);
+
+    // A portable copy (a marker next to the executable) keeps its data in a folder next to it; the
+    // modules that write there create their own sub-folders, this one is made if it is missing.
+    if (const std::string portable = pulse::core::portableDataDirUtf8(); !portable.empty()) {
+        QDir().mkpath(QString::fromStdString(portable));
+    }
 
     const auto name = QString::fromUtf8(pulse::core::appName().data(),
                                         static_cast<qsizetype>(pulse::core::appName().size()));

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata (phase 11.3, ADR-0051): what software centres (GNOME Software, KDE Discover) show about PULSE.
+     Installed by "cmake install" to share/metainfo and used by the RPM and the Flatpak. -->
+<component type="desktop-application">
+  <id>org.pulseplayer.Pulse</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>PULSE</name>
+  <summary>A modern, skinnable music player</summary>
+  <summary xml:lang="fr">Un lecteur de musique moderne et personnalisable par des thèmes</summary>
+
+  <description>
+    <p>PULSE is a music player in the spirit of the classic stacked-module players, with a modern look: translucent glass panels, a smooth gradient spectrum analyzer, and skins you can swap on the fly.</p>
+    <p xml:lang="fr">PULSE est un lecteur de musique dans l'esprit des lecteurs classiques à modules empilés, avec un habillage moderne : panneaux de verre translucides, analyseur de spectre à dégradé fluide et thèmes changeables à chaud.</p>
+    <ul>
+      <li>Plays MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, WMA, ALAC, WAV, AIFF and more, gapless</li>
+      <li xml:lang="fr">Lit MP3, FLAC, Ogg Vorbis, Opus, AAC / M4A, WMA, ALAC, WAV, AIFF et d'autres, sans coupure entre les pistes</li>
+      <li>10-band graphic equalizer with presets, balance, choice of the output device</li>
+      <li xml:lang="fr">Égaliseur graphique 10 bandes avec préréglages, balance, choix du périphérique de sortie</li>
+      <li>Playlists (M3U, M3U8, PLS), drag and drop, a media library with instant search and smart views</li>
+      <li xml:lang="fr">Listes de lecture (M3U, M3U8, PLS), glisser-déposer, bibliothèque avec recherche instantanée et vues intelligentes</li>
+      <li>Album art and synchronized lyrics from your own files; an optional online lookup that is off until you turn it on</li>
+      <li xml:lang="fr">Pochettes et paroles synchronisées lues dans vos propres fichiers ; recherche en ligne facultative, désactivée tant que vous ne l'activez pas</li>
+      <li>Detachable or docked modules, mini player, four skins and a documented skin format</li>
+      <li xml:lang="fr">Modules ancrés ou détachés, mini-lecteur, quatre thèmes et un format de thème documenté</li>
+      <li>Media keys, notification-area icon and desktop media controls (MPRIS)</li>
+      <li xml:lang="fr">Touches multimédia, icône de la zone de notification et commandes multimédia du bureau (MPRIS)</li>
+      <li>English and French; no telemetry</li>
+      <li xml:lang="fr">Anglais et français ; aucune télémétrie</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">org.pulseplayer.Pulse.desktop</launchable>
+  <provides>
+    <binary>pulse</binary>
+  </provides>
+  <icon type="stock">org.pulseplayer.Pulse</icon>
+
+  <developer id="io.github.patboudrum">
+    <name>PULSE contributors</name>
+  </developer>
+
+  <url type="homepage">https://github.com/patboudrum/Pulse</url>
+  <url type="bugtracker">https://github.com/patboudrum/Pulse/issues</url>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Player</category>
+  </categories>
+  <keywords>
+    <keyword>audio</keyword>
+    <keyword>music</keyword>
+    <keyword>player</keyword>
+    <keyword>playlist</keyword>
+    <keyword>equalizer</keyword>
+  </keywords>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">620</display_length>
+  </requires>
+
+  <!-- No violence, no social features, no purchases; the only network use is the opt-in lyrics / cover lookup. -->
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-01" type="development">
+      <description>
+        <p>Development build: every feature of the first release, packaged.</p>
+      </description>
+    </release>
+  </releases>
+</component>

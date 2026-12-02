@@ -1,0 +1,6 @@
+KISS FFT 131.2.0 (https://github.com/mborgerding/kissfft), BSD-3-Clause, copied unmodified: kiss_fft.{c,h},
+kiss_fftr.{c,h}, _kiss_fft_guts.h, kiss_fft_log.h, COPYING, LICENSES/.
+
+Why it is here: KISS FFT is not packaged by Fedora, and a distribution package must build without network access
+or vcpkg. src/audio/CMakeLists.txt uses this copy only when no installed KISS FFT (vcpkg, a system package) is
+found. The packages declare it (`Provides: bundled(kissfft)`). Single-precision (float) build, no SIMD.

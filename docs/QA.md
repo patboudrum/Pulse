@@ -62,6 +62,24 @@ synchronisées (`.lrc`) ; un profil neuf (`%APPDATA%\PULSE` / `~/.config/PULSE` 
 - [ ] Wayland : l'icône et le nom de l'appli dans la barre des tâches (`org.pulseplayer.Pulse`).
 - [ ] Windows : SmartScreen à l'ouverture du paquet non signé (attendu), `%APPDATA%\PULSE` créé, disques réseau / externes dans la bibliothèque.
 
+## 7. Paquets (11.3)
+**Installeur Windows** (`Pulse-windows-x64-setup`) — le CI vérifie déjà : installation silencieuse, fichiers, raccourci, clés de registre, démarrage, désinstallation propre. **[auto, CI]** À voir à la main :
+- [ ] Double clic sur l'installeur : avertissement SmartScreen (attendu, non signé), choix *pour moi seul / pour tous*, langue de l'assistant (anglais / français), tâches *types de fichiers* (cochée) et *icône du bureau* (décochée), « Lancer PULSE » à la fin.
+- [ ] Le raccourci du menu Démarrer s'appelle PULSE, porte l'icône ; **épinglé à la barre des tâches, le bouton de la fenêtre ouverte se confond avec lui** (même identité, `org.pulseplayer.Pulse`) ; la fenêtre du lecteur et le panneau média de Windows montrent « PULSE » et l'icône.
+- [ ] *Paramètres ▸ Applications ▸ Applications par défaut* : PULSE est proposé pour `.mp3`, `.flac`, `.m3u`… ; clic droit sur un fichier audio ▸ *Ouvrir avec* ▸ PULSE ouvre le fichier dans l'instance déjà lancée ; le verbe « Ajouter à la liste de lecture de PULSE » l'ajoute sans remplacer.
+- [ ] Réinstaller par-dessus (même version, puis une version plus récente) : réglages, bibliothèque et liste de lecture conservés ; PULSE ouvert est fermé proprement puis relancé par l'installeur.
+- [ ] *Applications installées ▸ PULSE ▸ Désinstaller* : tout disparaît (dossier, raccourcis, types de fichiers) ; `%APPDATA%\PULSE` et `%LOCALAPPDATA%\PULSE` restent (c'est voulu).
+**Copie portable** (`Pulse-windows-x64-portable`) :
+- [ ] Dézipper sur une clé USB, lancer `pulse.exe` : un dossier `data` apparaît à côté (`pulse.ini`, `library.db`, `covers`) ; **rien** dans `%APPDATA%\PULSE` ni `%LOCALAPPDATA%\PULSE` ; déplacer le dossier entier ailleurs : tout est retrouvé.
+- [ ] Supprimer `pulse.portable` : le profil de l'utilisateur est utilisé de nouveau.
+**RPM** (`packaging/rpm/build-rpm.sh`, Fedora KDE) :
+- [ ] `sudo dnf install dist/rpm/pulse-player-*.rpm` tire `qt6-qtdeclarative`, `qt6-qtsvg` ; PULSE apparaît dans le lanceur avec son icône ; *Ouvrir avec* sur un `.flac` ; `sudo dnf remove pulse-player` retire tout.
+- [ ] Discover (ou GNOME Logiciels) affiche la fiche : nom, résumé, description, licence.
+**Flatpak** (`packaging/flatpak/`) :
+- [ ] `flatpak run org.pulseplayer.Pulse` : fenêtre, son (PipeWire), pochettes, bibliothèque sur `~/Music` ; une **deuxième** exécution transmet ses fichiers à la première (instance unique dans le bac à sable).
+- [ ] Icône de la zone de notification, touches multimédia / widget média de Plasma (MPRIS), notification de changement de piste : tous visibles depuis le bac à sable.
+- [ ] Un dossier ailleurs que dans `~/Music` : ajouté par le sélecteur de fichiers, il se lit ; au lancement suivant la bibliothèque le retrouve-t-elle ? (limite connue : sans `--filesystem`, non garanti ; voir `flatpak override`).
+
 ## Journal
 | Date | Environnement | Version | Résultat |
 |---|---|---|---|

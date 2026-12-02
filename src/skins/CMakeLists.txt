@@ -22,5 +22,5 @@ add_library(pulse::skins ALIAS pulse_skins)
 
 target_include_directories(pulse_skins PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_features(pulse_skins PUBLIC cxx_std_20)
-target_link_libraries(pulse_skins PUBLIC Qt6::Core Qt6::Gui PRIVATE ZLIB::ZLIB)
+target_link_libraries(pulse_skins PUBLIC Qt6::Core Qt6::Gui PRIVATE ZLIB::ZLIB pulse::core)
 pulse_enable_warnings(pulse_skins)

@@ -83,6 +83,7 @@ private slots:
     void anOversizedRequestIsRefused();
     void aLockThatCannotBeHadLeavesTheLaunchOnItsOwn();
     void theDefaultNamesAreStable();
+    void aFlatpakSandboxKeepsTheSocketInItsSharedFolder();
 };
 
 void TestSingleInstance::aRequestSurvivesTheWire() {
@@ -299,6 +300,45 @@ void TestSingleInstance::theDefaultNamesAreStable() {
 #ifdef Q_OS_UNIX
     QVERIFY(QDir::isAbsolutePath(SingleInstance::defaultServerName()));
     QVERIFY(SingleInstance::defaultServerName().size() < 100); // a Unix socket path is short
+#endif
+}
+
+void TestSingleInstance::aFlatpakSandboxKeepsTheSocketInItsSharedFolder() {
+#ifdef Q_OS_UNIX
+    // Only $XDG_RUNTIME_DIR/app/$FLATPAK_ID is shared between the instances of a Flatpak
+    // (ADR-0051).
+    QTemporaryDir runtime;
+    QVERIFY(runtime.isValid());
+    const QByteArray oldRuntime = qgetenv("XDG_RUNTIME_DIR");
+    const QByteArray oldId = qgetenv("FLATPAK_ID");
+    qputenv("XDG_RUNTIME_DIR", runtime.path().toUtf8());
+
+    // In a sandbox whose shared folder is there: the socket and the lock live in it.
+    qputenv("FLATPAK_ID", "org.example.Test");
+    QVERIFY(QDir(runtime.path()).mkpath(QStringLiteral("app/org.example.Test")));
+    const QString shared = QDir(runtime.path()).filePath(QStringLiteral("app/org.example.Test"));
+    QCOMPARE(QFileInfo(SingleInstance::defaultServerName()).absolutePath(), shared);
+    QCOMPARE(QFileInfo(SingleInstance::defaultLockPath()).absolutePath(), shared);
+
+    // A sandbox without that folder (an older Flatpak) falls back to the usual places.
+    qputenv("FLATPAK_ID", "org.example.Other");
+    QCOMPARE(QFileInfo(SingleInstance::defaultServerName()).absolutePath(), runtime.path());
+    QCOMPARE(QFileInfo(SingleInstance::defaultLockPath()).absolutePath(), QDir::tempPath());
+
+    // Outside a sandbox: the runtime folder itself.
+    qunsetenv("FLATPAK_ID");
+    QCOMPARE(QFileInfo(SingleInstance::defaultServerName()).absolutePath(), runtime.path());
+
+    if (oldRuntime.isNull()) {
+        qunsetenv("XDG_RUNTIME_DIR");
+    } else {
+        qputenv("XDG_RUNTIME_DIR", oldRuntime);
+    }
+    if (!oldId.isNull()) {
+        qputenv("FLATPAK_ID", oldId);
+    }
+#else
+    QSKIP("Flatpak is a Linux sandbox");
 #endif
 }
 

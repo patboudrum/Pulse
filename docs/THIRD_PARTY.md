@@ -7,7 +7,7 @@
 | miniaudio 0.11.x (via vcpkg) | audio output + fallback WAV / FLAC / MP3 decoding (dr_wav, dr_flac, dr_mp3 are bundled in it) | public domain or MIT-0 | header-only, compiled into `pulse_audio` | https://miniaud.io |
 | FFmpeg ≥ 6.1 (libavformat, libavcodec, libswresample, libavutil) | decoding of every audio format | LGPL-2.1-or-later **when built without `--enable-gpl` / `--enable-nonfree`** | dynamic (system library on Linux; vcpkg with only `avcodec`, `avformat`, `swresample` on Windows) | https://ffmpeg.org |
 | TagLib ≥ 2.0 | tags (ID3v1/v2, Vorbis comments, MP4, APE, ASF…) and audio properties | LGPL-2.1 / MPL-1.1 | dynamic | https://taglib.org |
-| KissFFT 131.x (via vcpkg, `kissfft-float`) | real FFT of the spectrum analyzer (phase 2.5) | BSD-3-Clause | static, in `pulse_audio` | https://github.com/mborgerding/kissfft |
+| KissFFT 131.2.0 (`kissfft-float`: from vcpkg when there is one, otherwise the unmodified copy in `third_party/kissfft/`, which is what the RPM builds; phase 11.3) | real FFT of the spectrum analyzer (phase 2.5) | BSD-3-Clause | static, in `pulse_audio` | https://github.com/mborgerding/kissfft |
 | zlib ≥ 1.2 (system library on Linux, vcpkg `zlib` on Windows) | inflating the entries of zipped skins `.pulseskin` and checking their CRC-32 (phase 7.1) | zlib licence | dynamic, linked into `pulse_skins` | https://zlib.net |
 | Lucide icons 1.70.0 (13 SVG files at first; those added since — `list-music`, `chevron-up` / `chevron-down`, `maximize-2` / `minimize-2`, `library`, `search` — are listed in `resources/icons/lucide/README.txt`; the 13 are: `skip-back`, `play`, `pause`, `square`, `skip-forward`, `eject`, `shuffle`, `repeat`, `repeat-1`, `minus`, `copy`, `x`, `sliders-vertical`) | transport and window-button icons (phase 3.1), equalizer toggle (4.2) | ISC (`minus`, `square`, `x` also MIT, from Feather) | unmodified files embedded as resources; licence texts kept in `resources/icons/lucide/LICENSE` | https://lucide.dev |
 | Inter 4.1 (`Inter-Regular.ttf`, `Inter-SemiBold.ttf`) | UI typeface (phase 3.2) | SIL Open Font License 1.1 | unmodified files embedded as resources; licence text in `resources/fonts/inter/OFL.txt` | https://rsms.me/inter |
@@ -26,6 +26,12 @@ Not libraries: services PULSE talks to **only when the user turns the lookup on*
 
 SQLite (public domain) is used through Qt Sql's `qsqlite` driver (phase 8.1): on Fedora the system library, on Windows the copy bundled in Qt's plugin. No separate SQLite dependency.
 
-Codec patents: PULSE ships no codec itself on Linux (it uses the distribution's FFmpeg). The Windows build must use an LGPL FFmpeg
-build; AAC and WMA decoders are native FFmpeg code. Revisit when packaging (phase 11.3).
+Codec patents: PULSE ships no codec itself in the RPM (it uses Fedora's FFmpeg, the "free" build). The Windows package and the Flatpak ship **an LGPL
+FFmpeg built without `--enable-gpl` / `--enable-nonfree`**: on Windows vcpkg's with only `avcodec`, `avformat`, `swresample` (no external codec libraries);
+in the Flatpak (`packaging/flatpak/`) FFmpeg 8.1.3 configured with shared libraries, no programs, encoders, muxers, network or auto-detected libraries
+(only zlib). AAC and WMA decoders are native FFmpeg code (no `libfdk-aac`). Being LGPL, they are dynamic libraries that the user can replace. Settled in phase 11.3.
+
+**Packaging tools** (not part of what is distributed, except as noted): Inno Setup (https://jrsoftware.org/isinfo.php, free licence, its small setup stub is inside
+`Pulse-*-setup.exe`) builds the Windows installer; `windeployqt` (Qt) gathers the Qt DLLs and plugins; the GitHub Actions used by the workflows are listed in
+`.github/workflows/`.
 Every new dependency is added here in the same change that introduces it.

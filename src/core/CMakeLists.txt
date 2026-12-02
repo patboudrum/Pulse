@@ -4,6 +4,8 @@ add_library(pulse_core STATIC
     AppInfo.h
     MemoryTrim.cpp
     MemoryTrim.h
+    PortableMode.cpp
+    PortableMode.h
 )
 add_library(pulse::core ALIAS pulse_core)
 

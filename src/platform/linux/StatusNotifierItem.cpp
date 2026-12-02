@@ -547,7 +547,12 @@ void StatusNotifierItem::exportObjects() {
     }
     static unsigned counter = 0;
     QDBusConnection bus = QDBusConnection::sessionBus();
-    m_service = QStringLiteral("org.kde.StatusNotifierItem-%1-%2")
+    // In a Flatpak sandbox the bus proxy only lets the application own names under its own id, so
+    // the item takes its name there (the watcher takes any service name, the spec's prefix is a
+    // habit): no extra permission has to be asked (ADR-0051).
+    const QString flatpakId = qEnvironmentVariable("FLATPAK_ID");
+    m_service = QStringLiteral("%1StatusNotifierItem-%2-%3")
+                    .arg(flatpakId.isEmpty() ? QStringLiteral("org.kde.") : flatpakId + u'.')
                     .arg(QCoreApplication::applicationPid())
                     .arg(++counter);
     m_itemObject = new QObject(this);

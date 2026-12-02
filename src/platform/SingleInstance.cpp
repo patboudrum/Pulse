@@ -39,7 +39,23 @@ QString userKey() {
 /// A Unix socket's path must fit in `sockaddr_un` (108 bytes, the terminator included).
 constexpr qsizetype kMaxSocketPath = 100;
 
+/// In a Flatpak sandbox only `$XDG_RUNTIME_DIR/app/$FLATPAK_ID` is shared between the instances of
+/// the application (the rest of the runtime folder, and /tmp, are private to each one): the socket
+/// must be there for a second launch to find the first (ADR-0051). Empty outside a sandbox.
+QString sandboxSharedFolder() {
+    const QString id = qEnvironmentVariable("FLATPAK_ID");
+    const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (id.isEmpty() || runtime.isEmpty()) {
+        return {};
+    }
+    const QString dir = QDir(runtime).filePath(QStringLiteral("app/") + id);
+    return QFileInfo(dir).isDir() ? dir : QString();
+}
+
 QString baseFolder(const QString& file) {
+    if (const QString shared = sandboxSharedFolder(); !shared.isEmpty()) {
+        return shared;
+    }
     QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (dir.isEmpty() || !QFileInfo(dir).isDir() ||
         QDir(dir).filePath(file).toUtf8().size() > kMaxSocketPath) {
@@ -62,6 +78,11 @@ QString SingleInstance::defaultServerName() {
 }
 
 QString SingleInstance::defaultLockPath() {
+#ifndef Q_OS_WIN
+    if (const QString shared = sandboxSharedFolder(); !shared.isEmpty()) {
+        return QDir(shared).filePath(QStringLiteral("pulse-%1.lock").arg(userKey()));
+    }
+#endif
     return QDir(QDir::tempPath()).filePath(QStringLiteral("pulse-%1.lock").arg(userKey()));
 }
 

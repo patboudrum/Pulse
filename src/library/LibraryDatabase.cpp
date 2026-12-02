@@ -1,5 +1,7 @@
 #include "library/LibraryDatabase.h"
 
+#include "core/PortableMode.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -195,6 +197,9 @@ QString LibraryDatabase::memoryPath() {
 }
 
 QString LibraryDatabase::defaultPath() {
+    if (const std::string portable = core::portableDataDirUtf8(); !portable.empty()) {
+        return QString::fromStdString(portable) + u"/library.db"_s; // a portable copy (ADR-0051)
+    }
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (base.isEmpty()) {
         return {};

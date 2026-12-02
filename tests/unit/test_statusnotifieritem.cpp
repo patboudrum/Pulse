@@ -260,6 +260,7 @@ private slots:
     void aWatcherWithoutAPanelIsNotEnoughEither();
     void aWatcherWithAPanelMakesTheIconAvailable();
     void theIconIsRegisteredOnlyWhileShown();
+    void inAFlatpakSandboxTheItemIsNamedAfterTheApplication();
     void aWatcherThatComesBackIsToldAgain();
     void theIconComesOffTheBusWhenHidden();
     void theWatcherGoingAwayMakesTheIconUnavailable();
@@ -362,6 +363,24 @@ void TestStatusNotifierItem::theIconIsRegisteredOnlyWhileShown() {
     QTRY_COMPARE(m_watcher->m_registered.size(), 1);
     QCOMPARE(m_watcher->m_registered.first(), item.serviceName());
     QVERIFY(item.serviceName().startsWith(QLatin1String("org.kde.StatusNotifierItem-")));
+}
+
+void TestStatusNotifierItem::inAFlatpakSandboxTheItemIsNamedAfterTheApplication() {
+    // The bus proxy of a sandbox only lets the application own names under its own id (ADR-0051).
+    const QByteArray old = qgetenv("FLATPAK_ID");
+    qputenv("FLATPAK_ID", "org.example.Test");
+    QVERIFY(m_watcher->open());
+    StatusNotifierItem item(QStringLiteral("pulse"));
+    QTRY_VERIFY(item.available());
+    item.setShown(true);
+    QTRY_COMPARE(m_watcher->m_registered.size(), 1);
+    QVERIFY(item.serviceName().startsWith(QLatin1String("org.example.Test.StatusNotifierItem-")));
+    QCOMPARE(m_watcher->m_registered.first(), item.serviceName());
+    if (old.isNull()) {
+        qunsetenv("FLATPAK_ID");
+    } else {
+        qputenv("FLATPAK_ID", old);
+    }
 }
 
 void TestStatusNotifierItem::aWatcherThatComesBackIsToldAgain() {

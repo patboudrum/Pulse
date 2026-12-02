@@ -1,5 +1,6 @@
 #include "cover/CoverStore.h"
 
+#include "core/PortableMode.h"
 #include "metadata/EmbeddedCover.h"
 
 #include <QBuffer>
@@ -155,6 +156,9 @@ CoverStore::~CoverStore() {
 }
 
 QString CoverStore::defaultDirectory() {
+    if (const std::string portable = core::portableDataDirUtf8(); !portable.empty()) {
+        return QString::fromStdString(portable) + QStringLiteral("/covers"); // portable (ADR-0051)
+    }
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
     if (base.isEmpty()) {
         return {};

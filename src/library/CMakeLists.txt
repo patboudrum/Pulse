@@ -31,7 +31,7 @@ target_include_directories(pulse_library PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/.."
 target_compile_features(pulse_library PUBLIC cxx_std_20)
 target_link_libraries(pulse_library PUBLIC Qt6::Core Qt6::Sql)
 # Tags (TagLib) and the list of audio extensions: both Qt-free / Core-only, independent of the engine.
-target_link_libraries(pulse_library PRIVATE pulse::metadata pulse::playlist)
+target_link_libraries(pulse_library PRIVATE pulse::core pulse::metadata pulse::playlist)
 pulse_enable_warnings(pulse_library)
 
 # AUTOMOC (on by default): the scanner's worker is a QObject.

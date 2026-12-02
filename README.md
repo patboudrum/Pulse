@@ -19,7 +19,7 @@ glassmorphism look, smooth gradient spectrum analyzer, graphic equalizer, playli
 | Compiler | GCC 13+ or Clang 17+ | MSVC 2022 (Visual Studio 17.8+) |
 | CMake | 3.24+ | 3.24+ |
 | Qt | 6.8+ (`qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel`) | 6.8+ (MSVC 2022 64-bit kit) |
-| Dependencies | [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` set; installs miniaudio and KissFFT from `vcpkg.json`) + system FFmpeg ≥ 6.1 and TagLib ≥ 2.0 (see below) | vcpkg (`VCPKG_ROOT` set; also builds FFmpeg and TagLib from `vcpkg.json`) |
+| Dependencies | [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` set; installs miniaudio and KissFFT from `vcpkg.json`; or `miniaudio-devel`, with KISS FFT from `third_party/`, for a build without vcpkg) + system FFmpeg ≥ 6.1 and TagLib ≥ 2.0 (see below) | vcpkg (`VCPKG_ROOT` set; also builds FFmpeg and TagLib from `vcpkg.json`) |
 | Optional | Ninja, clang-format, clang-tidy | Ninja (bundled with Visual Studio) |
 | Optional (blur) | `kf6-kwindowsystem-devel` (KWin background blur) | none (DWM acrylic, Windows 11 22H2+) |
 
@@ -42,6 +42,11 @@ The presets use vcpkg for non-Qt dependencies, so `VCPKG_ROOT` must point to a v
 (`git clone https://github.com/microsoft/vcpkg ~/.local/share/vcpkg && ~/.local/share/vcpkg/bootstrap-vcpkg.sh`).
 After a change of toolchain, add `--fresh` to the configure command.
 
+**The versions of the vcpkg packages are pinned** (`builtin-baseline` in `vcpkg.json`, ADR-0051), and vcpkg needs its checkout to be **at least as
+recent as that commit** (an older one fails with "no version database entry for vcpkg-cmake"). To update yours:
+`git -C $VCPKG_ROOT fetch origin <baseline> && git -C $VCPKG_ROOT checkout <baseline> && $VCPKG_ROOT/bootstrap-vcpkg.sh`, then `cmake --preset … --fresh`
+(`<baseline>` is the value in `vcpkg.json`; a shallow checkout of that one commit is enough). The CI does exactly this.
+
 ```sh
 export VCPKG_ROOT=~/.local/share/vcpkg
 cmake --preset debug          # configure (build/debug)
@@ -52,16 +57,42 @@ ctest --preset debug          # run the tests
 Available presets: `debug`, `release` (default generator) and `ci` (Ninja, Release). On Windows, run the
 commands from a "x64 Native Tools Command Prompt for VS 2022" or pass `-DCMAKE_PREFIX_PATH=<Qt kit path>`.
 
-## Windows test build (no toolchain needed)
+## Packages
 
-The **Windows package** GitHub Actions workflow builds PULSE on a Windows runner and publishes a
-self-contained folder (Qt, FFmpeg and TagLib DLLs included). Open the repository's *Actions* tab, pick
-*Windows package* (*Run workflow* starts one by hand; it also runs on every push to `main`), open a
-green run and download the `Pulse-windows-x64` artifact at the bottom of its page (a GitHub login is
-needed). It is a zip containing a second zip: unzip both, keep the whole `Pulse` folder together and
-run `Pulse\pulse.exe`. The executable is not signed, so Windows SmartScreen may warn: *More info* then
-*Run anyway*. The workflow checks that the application starts and stays up, not what it looks like.
-If something fails, the failing step publishes its errors as annotations on the run page.
+| | What it is | How to get it |
+|---|---|---|
+| **Windows installer** | `Pulse-<version>-windows-x64-setup.exe` (Inno Setup): installs for the current user, no administrator rights; Start-menu shortcut; offers PULSE in "Open with" / Default apps for audio files and playlists; uninstaller (your settings and library are kept) | GitHub Actions artifact `Pulse-windows-x64-setup` |
+| **Windows portable** | a zip to unzip anywhere: a file `pulse.portable` next to `pulse.exe` keeps the settings, library and caches in a `data` folder beside it (delete the file to use your profile again) | artifact `Pulse-windows-x64-portable` |
+| **Fedora RPM** | `pulse-player` (program `pulse`), built from `packaging/rpm/pulse-player.spec` | `packaging/rpm/build-rpm.sh` |
+| **Flatpak** | `org.pulseplayer.Pulse`, KDE runtime 6.11, FFmpeg / TagLib built into the app | `packaging/flatpak/org.pulseplayer.Pulse.yaml` |
+
+**Windows** — the **Windows package** GitHub Actions workflow builds both on a Windows runner (Qt, FFmpeg and TagLib DLLs included, nothing to
+install first). Open the repository's *Actions* tab, pick *Windows package* (*Run workflow* starts one by hand; it also runs on every push to
+`main`), open a green run and download an artifact at the bottom of its page (a GitHub login is needed; an artifact is a zip around the
+file). The workflow checks that the portable copy starts, stays up and keeps its data beside it, and that the installer installs, registers
+the file types, starts the program and uninstalls cleanly; it does not check what the program looks like. **The executable and the installer are
+not signed**, so SmartScreen may warn: *More info* then *Run anyway*. If a step fails, it publishes its errors as annotations on the run page.
+
+**Fedora RPM**:
+
+```sh
+sudo dnf builddep packaging/rpm/pulse-player.spec      # once
+packaging/rpm/build-rpm.sh                              # the last commit; --worktree for the files as they are now; --nocheck skips the unit tests
+sudo dnf install dist/rpm/pulse-player-*.x86_64.rpm
+```
+
+The build needs no network and no vcpkg: audio decoding is Fedora's own FFmpeg (the `-free` libraries decode every format PULSE plays); KISS FFT,
+which Fedora does not package, is the copy in `third_party/kissfft`. Runtime dependencies are declared in the spec (`qt6-qtdeclarative`,
+`qt6-qtsvg`; `qt6-qtwayland` and `xdg-desktop-portal` recommended).
+
+**Flatpak**:
+
+```sh
+flatpak-builder --user --install --force-clean --install-deps-from=flathub build-flatpak packaging/flatpak/org.pulseplayer.Pulse.yaml
+flatpak run org.pulseplayer.Pulse
+```
+
+The sandbox sees your Music folder read-only; other folders are reached through the file chooser. The first build compiles FFmpeg (a few minutes).
 
 ## Run
 

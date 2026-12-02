@@ -1,5 +1,7 @@
 #include "online/OnlineCache.h"
 
+#include "core/PortableMode.h"
+
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -62,6 +64,9 @@ bool fresh(const QJsonObject& entry, qint64 nowSec, qint64 ttlSec) {
 OnlineCache::OnlineCache(QString directory) : m_directory(std::move(directory)) {}
 
 QString OnlineCache::defaultDirectory() {
+    if (const std::string portable = core::portableDataDirUtf8(); !portable.empty()) {
+        return QString::fromStdString(portable) + QStringLiteral("/online"); // portable (ADR-0051)
+    }
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
     if (base.isEmpty()) {
         return {};

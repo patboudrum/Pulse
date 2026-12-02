@@ -1,5 +1,7 @@
 #include "settings/Settings.h"
 
+#include "core/PortableMode.h"
+
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
@@ -173,6 +175,10 @@ Settings* Settings::create(QQmlEngine* /*qmlEngine*/, QJSEngine* /*jsEngine*/) {
 }
 
 QString Settings::defaultFilePath() {
+    // A portable copy keeps its preferences next to the executable (ADR-0051).
+    if (const std::string portable = core::portableDataDirUtf8(); !portable.empty()) {
+        return QString::fromStdString(portable) + QStringLiteral("/pulse.ini");
+    }
     // Constructing a QSettings does not touch the disk: only used to obtain the platform path.
     return QSettings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("PULSE"),
                      QStringLiteral("pulse"))

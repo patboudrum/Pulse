@@ -53,6 +53,7 @@ private slots:
     void filesComeAsUrlsAndEnqueueIsAnAction();
     void everyPlayableExtensionHasAListedType();
     void playlistsAreListed();
+    void theAppStreamDescriptionAgreesWithTheDesktopFile();
 };
 
 void TestDesktopFile::itIsNamedAfterTheApplicationId() {
@@ -149,6 +150,20 @@ void TestDesktopFile::playlistsAreListed() {
     for (const char* extension : {"m3u", "m3u8", "pls"}) {
         QVERIFY2(anyListed(typesOf().value(QString::fromLatin1(extension)), types), extension);
     }
+}
+
+void TestDesktopFile::theAppStreamDescriptionAgreesWithTheDesktopFile() {
+    // The software centres read this file (phase 11.3): it must name the same application.
+    QFile file(QString::fromUtf8(PULSE_SOURCE_DIR) +
+               QStringLiteral("/resources/linux/org.pulseplayer.Pulse.metainfo.xml"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString xml = QString::fromUtf8(file.readAll());
+    const QString id = QString::fromUtf8(pulse::core::appId().data(),
+                                         static_cast<qsizetype>(pulse::core::appId().size()));
+    QVERIFY(xml.contains(QStringLiteral("<id>%1</id>").arg(id)));
+    QVERIFY(xml.contains(
+        QStringLiteral("<launchable type=\"desktop-id\">%1.desktop</launchable>").arg(id)));
+    QVERIFY(xml.contains(QStringLiteral("<binary>pulse</binary>")));
 }
 
 QTEST_GUILESS_MAIN(TestDesktopFile)

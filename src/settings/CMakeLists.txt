@@ -24,4 +24,5 @@ target_link_libraries(pulse_settings PUBLIC
     Qt6::Core
     Qt6::Qml
 )
+target_link_libraries(pulse_settings PRIVATE pulse::core)
 pulse_enable_warnings(pulse_settings)

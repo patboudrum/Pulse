@@ -3,6 +3,7 @@
   "name": "pulse",
   "version-string": "0.1.0",
   "description": "PULSE - a modern, skinnable desktop media player",
+  "builtin-baseline": "43c519694f33ddb6c1cf0908e7d104d78ca35977",
   "dependencies": [
     "miniaudio",
     "kissfft",

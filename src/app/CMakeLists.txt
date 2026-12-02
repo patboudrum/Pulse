@@ -89,17 +89,38 @@ pulse_enable_warnings(pulse)
 
 if(WIN32)
     set_target_properties(pulse PROPERTIES WIN32_EXECUTABLE ON)
+    # The icon of pulse.exe (Explorer, the taskbar, the installer's shortcuts) and the version / name shown in
+    # its properties, as a resource script made from the project version (ADR-0051).
+    enable_language(RC)
+    set(PULSE_ICON_FILE "${PROJECT_SOURCE_DIR}/resources/icons/app/pulse.ico")
+    set(PULSE_RC_VERSION "${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0")
+    configure_file("${PROJECT_SOURCE_DIR}/resources/windows/pulse.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/pulse.rc" @ONLY)
+    target_sources(pulse PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/pulse.rc")
 endif()
 
 # Linux: what a desktop needs to know PULSE (ADR-0048): the launcher entry that makes it an "Open with" choice for audio
 # files (and a "Add to the PULSE playlist" action), and its icon, both named after the application id. The RPM and the
-# Flatpak (11.3) install the same files.
+# Flatpak (11.3, packaging/) install the same files with `cmake --install`.
 if(UNIX AND NOT APPLE)
     include(GNUInstallDirs)
     install(TARGETS pulse RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
     install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/org.pulseplayer.Pulse.desktop"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
-    install(FILES "${PROJECT_SOURCE_DIR}/resources/icons/app/pulse.png"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps"
-            RENAME "org.pulseplayer.Pulse.png")
+    # The icon in every size of the theme (pulse.png is the 128 px one) and the scalable one, then the AppStream
+    # description (software centres, the Flatpak).
+    foreach(size 16 32 48 64 128 256 512)
+        if(size EQUAL 128)
+            set(icon_file "pulse.png")
+        else()
+            set(icon_file "pulse-${size}.png")
+        endif()
+        install(FILES "${PROJECT_SOURCE_DIR}/resources/icons/app/${icon_file}"
+                DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps"
+                RENAME "org.pulseplayer.Pulse.png")
+    endforeach()
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/icons/app/pulse.svg"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+            RENAME "org.pulseplayer.Pulse.svg")
+    install(FILES "${PROJECT_SOURCE_DIR}/resources/linux/org.pulseplayer.Pulse.metainfo.xml"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo")
 endif()

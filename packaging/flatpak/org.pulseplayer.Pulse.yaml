@@ -1,0 +1,98 @@
+# Flatpak manifest of PULSE (phase 11.3, ADR-0051).
+#
+#   flatpak-builder --user --install --force-clean --install-deps-from=flathub build-dir packaging/flatpak/org.pulseplayer.Pulse.yaml
+#   flatpak run org.pulseplayer.Pulse
+#
+# The application is built from this checkout (type: dir). For a release, replace that source with the tagged
+# archive (url + sha256) or the git tag (url + tag + commit).
+#
+# Why FFmpeg is built here: PULSE needs libavformat / libavcodec / libswresample headers to compile, and the freedesktop
+# runtime ships none. Only the decoders and demuxers of the LGPL build are enabled (no GPL, no non-free, no network,
+# no encoders worth the name, no programs): they decode every format PULSE plays natively.
+app-id: org.pulseplayer.Pulse
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+command: pulse
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Audio output (PipeWire's PulseAudio socket).
+  - --socket=pulseaudio
+  # Only the optional lyrics / cover lookup uses the network, and it is off until the user turns it on.
+  - --share=network
+  # The music folder (read only). Other folders are reached through the file chooser portal.
+  - --filesystem=xdg-music:ro
+  # Desktop integration: notifications, the notification-area icon (the item owns a name under the application's own
+  # id, which a sandbox always allows) and the media controls (MPRIS, the name PULSE registers).
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.mpris.MediaPlayer2.pulse
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /bin/taglib-config
+  - '*.a'
+  - '*.la'
+
+modules:
+  # Single-header audio I/O library: only its header is needed, at build time.
+  - name: miniaudio
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 miniaudio.h /app/include/miniaudio/miniaudio.h
+    sources:
+      - type: archive
+        url: https://github.com/mackron/miniaudio/archive/refs/tags/0.11.26.tar.gz
+        sha256: 838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600
+
+  # Tags and audio properties (TagLib 2 is needed for embedded pictures).
+  - name: taglib
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DBUILD_TESTING=OFF
+      - -DBUILD_EXAMPLES=OFF
+      - -DBUILD_BINDINGS=OFF
+    sources:
+      - type: archive
+        url: https://github.com/taglib/taglib/releases/download/v2.3.2/taglib-2.3.2.tar.gz
+        sha256: 3ca2d8afaa7f1cf7f6ed10e511ebc368bfacd6dcaa3dbfa690b89e502e8963dc
+
+  # Decoding.
+  - name: ffmpeg
+    buildsystem: simple
+    build-commands:
+      - >-
+        ./configure --prefix=/app --libdir=/app/lib
+        --enable-shared --disable-static
+        --disable-programs --disable-doc --disable-debug
+        --disable-avdevice --disable-avfilter --disable-swscale
+        --disable-network --disable-autodetect --enable-zlib
+        --disable-encoders --disable-muxers --disable-hwaccels
+      - make -j"${FLATPAK_BUILDER_N_JOBS}"
+      - make install
+    sources:
+      - type: archive
+        url: https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz
+        sha256: 7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3
+
+  - name: pulse
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - -DPULSE_BUILD_TESTS=OFF
+      - -DPULSE_WARNINGS_AS_ERRORS=OFF
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - build
+          - dist
+          - .git

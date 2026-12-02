@@ -94,11 +94,22 @@ jobs:
           key: vcpkg-win-${{ hashFiles('vcpkg.json') }}
           restore-keys: vcpkg-win-
 
-      - name: Point the CMake presets at the runner's vcpkg (dependencies from vcpkg.json)
+      # vcpkg is fetched at the commit named by "builtin-baseline" in vcpkg.json (ADR-0051): the same versions of
+      # FFmpeg, TagLib... on every run, whatever the runner image ships. Its version files must be at least as
+      # recent as the baseline, so the runner's own copy is not used.
+      - name: Get vcpkg at the pinned baseline
         shell: bash
         run: |
-          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
-          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sha=$(python -c "import json; print(json.load(open('vcpkg.json'))['builtin-baseline'])")
+          root="$RUNNER_TEMP/vcpkg"
+          mkdir -p "$root" "$VCPKG_DEFAULT_BINARY_CACHE"
+          cd "$root"
+          git init -q
+          git remote add origin https://github.com/microsoft/vcpkg
+          git fetch -q --depth 1 origin "$sha"
+          git checkout -q FETCH_HEAD
+          if [ "$RUNNER_OS" = "Windows" ]; then cmd //c "bootstrap-vcpkg.bat -disableMetrics"; else ./bootstrap-vcpkg.sh -disableMetrics; fi
+          echo "VCPKG_ROOT=$root" >> "$GITHUB_ENV"
 
       - name: Configure
         run: cmake --preset ci
