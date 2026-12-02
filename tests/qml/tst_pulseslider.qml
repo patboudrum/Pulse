@@ -114,7 +114,7 @@ TestCase {
         // A playing position creeps by a fraction of a pixel per tick: the handle only moves by whole device
         // pixels, so that nothing is redrawn for the sub-pixel steps.
         const s = makeV({from: 0, to: 1000, value: 0})
-        const ratio = s.Window.window !== null ? s.Window.window.devicePixelRatio : 1
+        const ratio = s.pixelRatio
         let steps = 0
         let last = s.handleOffset
         for (let v = 0; v <= 1000; v += 0.7) {

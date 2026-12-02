@@ -55,9 +55,11 @@ Item {
     // A distance along the slider, rounded to a whole device pixel. A playing position moves the handle by a
     // fraction of a pixel every 33 ms: drawn as is, each step is a new frame of the whole window for something
     // nobody can see; rounded, the window is redrawn only when the handle really moves (about once a second).
+    // The screen's ratio (QT_SCALE_FACTOR and the desktop's scale included), not the window's: `Window.devicePixelRatio` is
+    // not a QML property in every Qt 6 (it was undefined in 6.8, and every position NaN).
+    readonly property real pixelRatio: root.Screen.devicePixelRatio > 0 ? root.Screen.devicePixelRatio : 1
     function snap(distance) {
-        const ratio = root.Window.window !== null ? root.Window.window.devicePixelRatio : 1
-        return Math.round(distance * ratio) / ratio
+        return Math.round(distance * pixelRatio) / pixelRatio
     }
     // Where the handle's centre is along the track, as a distance from `trackStart`.
     readonly property real handleOffset: snap((vertical ? 1 - fraction : fraction) * trackLength)
