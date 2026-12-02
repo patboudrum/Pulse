@@ -39,6 +39,7 @@
 #include "platform/windows/WinrtSmtcBackend.h"
 #endif
 
+#include <QByteArray>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
@@ -65,6 +66,16 @@ int main(int argc, char* argv[]) {
         qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
     }
 #endif
+    // The size of the interface (Options ▸ Interface size) is Qt's scale factor, which is read once
+    // as the application object is made: the saved choice is read from the file before it. An
+    // explicit QT_SCALE_FACTOR of the user wins.
+    if (!qEnvironmentVariableIsSet("QT_SCALE_FACTOR")) {
+        const int percent = pulse::settings::Settings::savedInterfaceScale(
+            pulse::settings::Settings::defaultFilePath());
+        if (percent != 100) {
+            qputenv("QT_SCALE_FACTOR", QByteArray::number(percent / 100.0, 'f', 2));
+        }
+    }
     QGuiApplication app(argc, argv);
 
     const auto name = QString::fromUtf8(pulse::core::appName().data(),
@@ -133,6 +144,10 @@ int main(int argc, char* argv[]) {
                                   pulse::skins::SkinCatalog::defaultUserDir()),
         theme);
     skinManager.start(settings.skin());
+    // "Reduce animations": the theme gives every transition its length (0 when reduced).
+    theme.setReduceMotion(settings.reduceMotion());
+    QObject::connect(&settings, &pulse::settings::Settings::reduceMotionChanged, &theme,
+                     [&settings, &theme] { theme.setReduceMotion(settings.reduceMotion()); });
     QObject::connect(&skinManager, &pulse::ui::SkinManager::skinChosen, &settings,
                      [&settings](const QString& id) { settings.setSkin(id); });
 

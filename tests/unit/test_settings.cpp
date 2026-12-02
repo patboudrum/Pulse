@@ -33,6 +33,9 @@ private slots:
     void libraryWatchingIsOnByDefaultAndRemembered();
     void trayOptionsAreRemembered();
     void trackNotificationsAreOffByDefaultAndRemembered();
+    void reduceMotionIsOffByDefaultAndRemembered();
+    void interfaceScaleIsValidatedAndRemembered();
+    void savedInterfaceScaleIsReadWithoutSettings();
     void onlineLookupIsOffByDefaultAndRemembered();
     void albumArtModuleIsHiddenByDefaultAndRemembered();
     void lyricsModuleIsHiddenByDefaultAndRemembered();
@@ -543,6 +546,57 @@ void TestSettings::trayOptionsAreRemembered() {
     Settings broken(pathIn(other));
     QVERIFY(broken.trayIcon());
     QVERIFY(!broken.closeToTray());
+}
+
+void TestSettings::reduceMotionIsOffByDefaultAndRemembered() {
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QCOMPARE(settings.reduceMotion(), false);
+        QSignalSpy spy(&settings, &Settings::reduceMotionChanged);
+        settings.setReduceMotion(true);
+        settings.setReduceMotion(true);
+        QCOMPARE(spy.count(), 1);
+    }
+    QCOMPARE(Settings(pathIn(dir)).reduceMotion(), true);
+}
+
+void TestSettings::interfaceScaleIsValidatedAndRemembered() {
+    QTemporaryDir dir;
+    {
+        Settings settings(pathIn(dir));
+        QCOMPARE(settings.interfaceScale(), 100);
+        QSignalSpy spy(&settings, &Settings::interfaceScaleChanged);
+        settings.setInterfaceScale(150);
+        settings.setInterfaceScale(150);
+        QCOMPARE(spy.count(), 1);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("invalid interface size"));
+        settings.setInterfaceScale(133);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("invalid interface size"));
+        settings.setInterfaceScale(0);
+        QCOMPARE(settings.interfaceScale(), 150);
+    }
+    QCOMPARE(Settings(pathIn(dir)).interfaceScale(), 150);
+
+    writeFile(pathIn(dir), "[appearance]\ninterfaceScale=9000\n");
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("invalid interface size"));
+    QCOMPARE(Settings(pathIn(dir)).interfaceScale(), 100);
+}
+
+void TestSettings::savedInterfaceScaleIsReadWithoutSettings() {
+    QTemporaryDir dir;
+    // No file, a file without the key, a wrong value, a good one.
+    QCOMPARE(Settings::savedInterfaceScale(pathIn(dir)), 100);
+    writeFile(pathIn(dir), "[appearance]\nskin=pulse-neon\n");
+    QCOMPARE(Settings::savedInterfaceScale(pathIn(dir)), 100);
+    writeFile(pathIn(dir), "[appearance]\ninterfaceScale=banana\n");
+    QCOMPARE(Settings::savedInterfaceScale(pathIn(dir)), 100);
+    writeFile(pathIn(dir), "[appearance]\ninterfaceScale=175\n");
+    QCOMPARE(Settings::savedInterfaceScale(pathIn(dir)), 175);
+    // Reading never creates or changes anything.
+    const QString other = dir.filePath(QStringLiteral("absent.ini"));
+    QCOMPARE(Settings::savedInterfaceScale(other), 100);
+    QVERIFY(!QFileInfo::exists(other));
 }
 
 void TestSettings::trackNotificationsAreOffByDefaultAndRemembered() {

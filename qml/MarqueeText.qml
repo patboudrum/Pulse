@@ -1,8 +1,11 @@
 import QtQuick
+import Pulse.Ui
 
 // One line of text that scrolls sideways, in a loop, when it is wider than the room it has; a text that
 // fits stays still. The scrolling only runs while `running` is true (and the window is visible and not
 // minimised), so a paused or minimised player costs no animation frames; pausing keeps the position.
+// With "Reduce animations" nothing scrolls: a text that does not fit is cut with an ellipsis (its full
+// text is the accessible name).
 Item {
     id: root
 
@@ -20,8 +23,20 @@ Item {
     property int pauseMs: 2000
 
     readonly property bool overflowing: measure.implicitWidth > width
+    // How far the text has scrolled (0 = its start is showing).
+    readonly property real offset: strip.x
     readonly property bool windowActive: Window.window !== null && Window.window.visible
         && Window.window.visibility !== Window.Minimized && Window.window.visibility !== Window.Hidden
+
+    // The scrolling is allowed to move now. It is applied to the animation only while that runs: Qt warns
+    // about `paused` being set on an animation that has not started (a text that fits never starts it).
+    readonly property bool scrolling: root.running && root.windowActive
+    readonly property bool still: Theme.reduceMotion
+    onStillChanged: Qt.callLater(rewind)
+    onScrollingChanged: {
+        if (lap.running)
+            lap.paused = !root.scrolling
+    }
 
     implicitHeight: measure.implicitHeight
     clip: true
@@ -47,10 +62,12 @@ Item {
             text: root.text
             color: root.color
             font: measure.font
+            width: root.overflowing && root.still ? root.width : implicitWidth
+            elide: root.still ? Text.ElideRight : Text.ElideNone
         }
         // The repeat that follows the text round the loop.
         Text {
-            visible: root.overflowing
+            visible: root.overflowing && !root.still
             text: root.text
             color: root.color
             font: measure.font
@@ -61,7 +78,7 @@ Item {
     function rewind() {
         lap.stop()
         strip.x = 0
-        if (root.overflowing)
+        if (root.overflowing && !root.still)
             lap.start()
     }
     onTextChanged: Qt.callLater(rewind)
@@ -73,7 +90,10 @@ Item {
     SequentialAnimation {
         id: lap
         loops: Animation.Infinite
-        paused: !(root.running && root.windowActive)
+        onRunningChanged: {
+            if (running)
+                paused = !root.scrolling
+        }
 
         PauseAnimation {
             duration: root.pauseMs

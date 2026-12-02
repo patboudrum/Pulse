@@ -16,6 +16,7 @@ QtObject {
     property string fontFamilyDigital: "monospace"
     property int cornerRadius: 12
     property int animationMs: 0
+    property bool reduceMotion: false
     property int skinRevision: 0
-    property color danger: "#e5484d"
+    property color danger: "#ec5a5f"
 }

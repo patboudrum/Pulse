@@ -4,6 +4,9 @@ QtObject {
     property int visualization: 0
     property bool showRemainingTime: false
     property bool reduceTransparency: false
+    property bool reduceMotion: false
+    property int interfaceScale: 100
+    property var interfaceScales: [100, 125, 150, 175, 200]
     property bool equalizerVisible: true
     property bool playlistVisible: true
     property bool equalizerShaded: false

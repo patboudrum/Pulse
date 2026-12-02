@@ -38,6 +38,7 @@ Item {
     signal moveStarted
     signal moveDelta(real dy)
     signal moveFinished
+    signal moveStepped(int dx, int dy, bool alone)
 
     readonly property int margin: 12
     readonly property real range: EqualizerController.rangeDb
@@ -161,6 +162,7 @@ Item {
         onMoveStarted: root.moveStarted()
         onMoveDelta: dy => root.moveDelta(dy)
         onMoveFinished: root.moveFinished()
+        onMoveStepped: (dx, dy, alone) => root.moveStepped(dx, dy, alone)
     }
     property alias header: header
 

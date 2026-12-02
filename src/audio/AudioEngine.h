@@ -104,6 +104,15 @@ public:
     /// True when the device in use stopped by itself (unplugged, server gone). Poll it while
     /// playing; the answer to it is `setOutputDevice("")`.
     [[nodiscard]] bool outputLost() const;
+    /// Stops the output device while nothing is played (paused, stopped, no file), so that the
+    /// sound server and this process stop waking up for silence (≈ 1-2 % of a core on PipeWire /
+    /// PulseAudio). Call it once the pause has lasted a while (the fade-out is long over); it does
+    /// nothing while playing or while a seek is being served. The device starts again by itself
+    /// on `play`, `seek`, `stop` and `load` (a few ms), so nothing else needs to know. Control
+    /// thread only. No effect without a device.
+    void parkOutput();
+    /// True while the device is stopped by `parkOutput` (not a loss: `outputLost` is false).
+    [[nodiscard]] bool outputParked() const { return m_parked; }
     /// Switches to @p id (empty: system default), also while playing. The track being heard keeps
     /// its identity (`currentSerial`), position and play / pause state; it is reopened at the new
     /// device's sample rate. A track prepared with `prepareNext` is forgotten (prepare it again).
@@ -242,6 +251,11 @@ private:
 
     void render(float* out, std::uint32_t frames); // real-time thread
     void decodeLoop();                             // decoder thread
+    /// Starts the device again if `parkOutput` stopped it. Control thread; call before anything
+    /// that needs the real-time callback to run (it also serves seek flushes).
+    void ensureOutputRunning();
+    /// Wakes the decoder thread out of its sleep (after its predicate's inputs changed).
+    void wakeDecoder();
     void requestSeek(std::int64_t frame);
     void flushRing(std::int64_t baseFrame); // decoder thread: waits for the callback to flush
     void handleSeek(std::uint64_t requested);
@@ -265,6 +279,7 @@ private:
     // Media (written by the control thread while the decoder thread is stopped).
     std::thread m_thread;
     bool m_hasMedia = false;
+    bool m_parked = false; ///< the device is stopped on purpose (`parkOutput`); control thread
     std::atomic<std::int64_t> m_totalFrames{0}; ///< of the track being heard
     std::uint64_t m_serialCounter = 0;          ///< control thread: source of track serials
 

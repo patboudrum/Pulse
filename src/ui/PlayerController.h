@@ -104,6 +104,10 @@ public:
     /// the controller's lifetime; everything that changes playback goes through the controller.
     [[nodiscard]] audio::AudioEngine& engine() { return *m_engine; }
 
+    /// How long nothing may play before the output device rests (see `AudioEngine::parkOutput`).
+    /// 5 s by default; a test shortens it.
+    void setParkDelayMs(int ms) { m_parkTimer.setInterval(ms); }
+
     /// Singleton factory used by the QML engine: returns the application instance.
     static PlayerController* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
@@ -286,7 +290,8 @@ private:
     std::unique_ptr<audio::AudioEngine> m_engine;
     double m_volume = 1.0; ///< knob position; the engine starts at gain 1 (= knob 1)
     bool m_muted = false;
-    QTimer m_timer; ///< runs only while playing
+    QTimer m_timer;     ///< runs only while playing
+    QTimer m_parkTimer; ///< single shot: the pause has lasted, the output device may rest
     State m_state = Stopped;
     double m_position = 0.0;
     double m_duration = 0.0;

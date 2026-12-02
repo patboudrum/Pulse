@@ -52,6 +52,16 @@ void Theme::applyTokens(const skins::ThemeTokens& tokens, const QString& name,
     m_name = name.isEmpty() ? kDefaultName : name;
     ++m_revision;
     emit tokensChanged();
+    emit animationMsChanged();
+}
+
+void Theme::setReduceMotion(bool reduce) {
+    if (reduce == m_reduceMotion) {
+        return;
+    }
+    m_reduceMotion = reduce;
+    emit reduceMotionChanged();
+    emit animationMsChanged();
 }
 
 bool Theme::applyJson(const QByteArray& json, QString* error) {

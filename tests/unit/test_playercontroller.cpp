@@ -90,6 +90,7 @@ private slots:
     void errorMessageNamesTheCause();
     void playPauseStopDriveState();
     void togglePlayPause();
+    void outputRestsAfterAPauseAndWakesOnPlay();
     void positionAdvancesWhilePlaying();
     void seekUpdatesPosition();
     void finishedIsEmittedAtTheEndAndRewinds();
@@ -272,6 +273,30 @@ void TestPlayerController::togglePlayPause() {
     QCOMPARE(player->state(), PlayerController::Paused);
     player->togglePlayPause();
     QCOMPARE(player->state(), PlayerController::Playing);
+}
+
+void TestPlayerController::outputRestsAfterAPauseAndWakesOnPlay() {
+    const auto player = makeController();
+    player->setParkDelayMs(150);
+    QVERIFY(player->open(QUrl::fromLocalFile(m_longer)));
+    player->play();
+    QTest::qWait(400);
+    QVERIFY(!player->engine().outputParked()); // never while playing
+    player->pause();
+    QVERIFY(!player->engine().outputParked()); // not at once: pause / resume must stay instant
+    QTRY_VERIFY_WITH_TIMEOUT(player->engine().outputParked(), 2000);
+    QCOMPARE(player->state(), PlayerController::Paused);
+
+    player->play();
+    QVERIFY(!player->engine().outputParked());
+    const double before = player->position();
+    QTRY_VERIFY_WITH_TIMEOUT(player->position() > before + 0.1, 3000);
+
+    player->stop(); // a stop rests too, and a seek wakes the output again
+    QTRY_VERIFY_WITH_TIMEOUT(player->engine().outputParked(), 2000);
+    player->seek(2.0);
+    QVERIFY(!player->engine().outputParked());
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(player->position() - 2.0) < 0.05, 3000);
 }
 
 void TestPlayerController::positionAdvancesWhilePlaying() {

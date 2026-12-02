@@ -246,6 +246,35 @@ void WindowGroup::moveTo(QPoint cursor) {
     }
 }
 
+bool WindowGroup::nudge(const QString& id, int dx, int dy, bool alone) {
+    if (!beginMove(id, alone)) {
+        return false;
+    }
+    const QPoint delta(dx, dy);
+    // The window the step is asked for must stay where a pointer can still reach it.
+    bool reachable = m_move.screens.isEmpty();
+    const QWindow* lead = m_entries.value(id).window;
+    const QRect leadRect = rectOf(lead).translated(delta);
+    // The title strip (its top 24 px) has to touch a screen.
+    const QRect strip(leadRect.topLeft(), QSize(leadRect.width(), qMin(24, leadRect.height())));
+    for (const QRect& screen : std::as_const(m_move.screens)) {
+        if (screen.intersects(strip)) {
+            reachable = true;
+        }
+    }
+    bool moved = false;
+    if (reachable) {
+        for (qsizetype i = 0; i < m_move.windows.size(); ++i) {
+            if (m_move.windows.at(i) != nullptr) {
+                m_move.windows.at(i)->setPosition(m_move.start.at(i).topLeft() + delta);
+                moved = true;
+            }
+        }
+    }
+    endMove();
+    return moved;
+}
+
 void WindowGroup::endMove() {
     if (!m_moving) {
         return;

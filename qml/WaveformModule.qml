@@ -28,6 +28,7 @@ Item {
     signal moveStarted
     signal moveDelta(real dy)
     signal moveFinished
+    signal moveStepped(int dx, int dy, bool alone)
 
     // Reduced to its header strip (set by the owner of the module).
     property bool shaded: false
@@ -105,6 +106,7 @@ Item {
         onMoveStarted: root.moveStarted()
         onMoveDelta: dy => root.moveDelta(dy)
         onMoveFinished: root.moveFinished()
+        onMoveStepped: (dx, dy, alone) => root.moveStepped(dx, dy, alone)
     }
 
     Rectangle {

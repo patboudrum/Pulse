@@ -778,6 +778,14 @@
 <context>
     <name>ModuleHeader</name>
     <message>
+        <source>Alt and the arrow keys move the window (with Shift: this window only)</source>
+        <translation>Alt et les flèches déplacent la fenêtre (avec Maj : cette fenêtre seulement)</translation>
+    </message>
+    <message>
+        <source>Alt and the up and down arrow keys move the module</source>
+        <translation>Alt et les flèches haut et bas déplacent le module</translation>
+    </message>
+    <message>
         <source>Roll down: %1</source>
         <translation>Dérouler : %1</translation>
     </message>
@@ -936,6 +944,10 @@
         <translation>Réduire la transparence</translation>
     </message>
     <message>
+        <source>Reduce animations</source>
+        <translation>Réduire les animations</translation>
+    </message>
+    <message>
         <source>Equalizer</source>
         <translation>Égaliseur</translation>
     </message>
@@ -1028,7 +1040,7 @@
     </message>
     <message>
         <source>&amp;Play</source>
-        <translation>&amp;Lecture</translation>
+        <translation>Lec&amp;ture</translation>
     </message>
     <message>
         <source>&amp;Options</source>
@@ -1041,6 +1053,10 @@
     <message>
         <source>System</source>
         <translation>Système</translation>
+    </message>
+    <message>
+        <source>Interface size (next start)</source>
+        <translation>Taille de l’interface (au prochain démarrage)</translation>
     </message>
     <message>
         <source>Audio output</source>
@@ -1092,7 +1108,7 @@
     </message>
     <message>
         <source>&amp;View</source>
-        <translation>&amp;Affichage</translation>
+        <translation>Aff&amp;ichage</translation>
     </message>
     <message>
         <source>Visualization</source>
@@ -1112,7 +1128,7 @@
     </message>
     <message>
         <source>&amp;Help</source>
-        <translation>&amp;Aide</translation>
+        <translation>Ai&amp;de</translation>
     </message>
 </context>
 <context>
@@ -1390,6 +1406,42 @@
         <source>General</source>
         <translation>Général</translation>
     </message>
+    <message>
+        <source>Keyboard navigation</source>
+        <translation>Navigation au clavier</translation>
+    </message>
+    <message>
+        <source>Next / previous control</source>
+        <translation>Commande suivante / précédente</translation>
+    </message>
+    <message>
+        <source>Tab / Shift+Tab</source>
+        <translation>Tab / Maj+Tab</translation>
+    </message>
+    <message>
+        <source>Open a menu</source>
+        <translation>Ouvrir un menu</translation>
+    </message>
+    <message>
+        <source>Alt+letter</source>
+        <translation>Alt+lettre</translation>
+    </message>
+    <message>
+        <source>Move a module up / down</source>
+        <translation>Déplacer un module vers le haut / bas</translation>
+    </message>
+    <message>
+        <source>Alt+↑ / Alt+↓</source>
+        <translation>Alt+↑ / Alt+↓</translation>
+    </message>
+    <message>
+        <source>Move a window (separate windows)</source>
+        <translation>Déplacer une fenêtre (fenêtres séparées)</translation>
+    </message>
+    <message>
+        <source>Alt+arrows</source>
+        <translation>Alt+flèches</translation>
+    </message>
 </context>
 <context>
     <name>SkinsDialog</name>
@@ -1438,6 +1490,10 @@
 </context>
 <context>
     <name>TitleBar</name>
+    <message>
+        <source>Alt and the arrow keys move the window (with Shift: this window only)</source>
+        <translation>Alt et les flèches déplacent la fenêtre (avec Maj : cette fenêtre seulement)</translation>
+    </message>
     <message>
         <source>Mini player</source>
         <translation>Mini-lecteur</translation>

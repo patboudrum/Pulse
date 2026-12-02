@@ -88,6 +88,10 @@ private slots:
     void commandsWithoutMediaAreHarmless();
     void playAdvancesPosition();
     void pauseHoldsPosition();
+    void parkingTheOutputKeepsPauseAndResumeWorking();
+    void parkingIsRefusedWhilePlaying();
+    void seekFlushIsServedWhileParked();
+    void loadAndStopWorkWhileParked();
     void seekMovesPositionImmediatelyAndPlaybackContinues();
     void seekWhileStoppedMovesPosition();
     void seekIsClampedToFile();
@@ -265,6 +269,70 @@ void TestAudioEngine::pauseHoldsPosition() {
 
     engine.play(); // resume
     QTRY_VERIFY_WITH_TIMEOUT(engine.positionSeconds() > held + 0.1, 3000);
+}
+
+void TestAudioEngine::parkingTheOutputKeepsPauseAndResumeWorking() {
+    AudioEngine engine(testOptions());
+    QVERIFY(engine.load(toPath(m_longer)).ok);
+    engine.play();
+    QTRY_VERIFY_WITH_TIMEOUT(engine.positionSeconds() > 0.2, 3000);
+    engine.pause();
+    QTest::qWait(100); // the fade-out is over
+    const double held = engine.positionSeconds();
+
+    engine.parkOutput();
+    QVERIFY(engine.outputParked());
+    QVERIFY(!engine.outputLost()); // resting is not a loss
+    QTest::qWait(300);
+    QCOMPARE(engine.positionSeconds(), held);
+
+    engine.play(); // wakes the device by itself
+    QVERIFY(!engine.outputParked());
+    QVERIFY(!engine.outputLost());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.positionSeconds() > held + 0.1, 3000);
+    QCOMPARE(engine.state(), PlaybackState::Playing);
+}
+
+void TestAudioEngine::parkingIsRefusedWhilePlaying() {
+    AudioEngine engine(testOptions());
+    QVERIFY(engine.load(toPath(m_longer)).ok);
+    engine.play();
+    engine.parkOutput();
+    QVERIFY(!engine.outputParked());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.positionSeconds() > 0.2, 3000); // still playing
+}
+
+void TestAudioEngine::seekFlushIsServedWhileParked() {
+    // The decoder thread waits for the real-time callback to flush after a seek: a parked device
+    // must be woken by the seek, or the position would never arrive.
+    AudioEngine engine(testOptions());
+    QVERIFY(engine.load(toPath(m_longer)).ok);
+    engine.parkOutput(); // stopped: nothing to hear
+    QVERIFY(engine.outputParked());
+    engine.seek(2.0);
+    QVERIFY(!engine.outputParked());
+    QTRY_VERIFY_WITH_TIMEOUT(!engine.seeking(), 3000);
+    QVERIFY(std::abs(engine.positionSeconds() - 2.0) < 0.01);
+    engine.play();
+    QTRY_VERIFY_WITH_TIMEOUT(engine.positionSeconds() > 2.1, 3000);
+}
+
+void TestAudioEngine::loadAndStopWorkWhileParked() {
+    AudioEngine engine(testOptions());
+    engine.parkOutput(); // no file at all
+    QVERIFY(engine.outputParked());
+    QVERIFY(engine.load(toPath(m_longer)).ok); // its first flush needs the callback
+    QVERIFY(!engine.outputParked());
+    engine.play();
+    QTRY_VERIFY_WITH_TIMEOUT(engine.positionSeconds() > 0.2, 3000);
+    engine.pause();
+    QTest::qWait(100);
+    engine.parkOutput();
+    QVERIFY(engine.outputParked());
+    engine.stop(); // rewinds: a seek to 0
+    QVERIFY(!engine.outputParked());
+    QTRY_VERIFY_WITH_TIMEOUT(engine.positionSeconds() < 0.01 && !engine.seeking(), 3000);
+    QCOMPARE(engine.state(), PlaybackState::Stopped);
 }
 
 void TestAudioEngine::seekMovesPositionImmediatelyAndPlaybackContinues() {

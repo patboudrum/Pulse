@@ -81,6 +81,24 @@ Item {
         return index < 0 ? 0 : sum(ids, index)
     }
 
+    // The keyboard's move: `id` passes the next module in the direction (-1 up, +1 down) that is shown (a hidden one
+    // has no place to pass). `reordered` carries the new order; false if there is nowhere to go.
+    function step(id, direction) {
+        const from = order.indexOf(id)
+        if (dragging || from < 0 || heightOf(id) <= 0)
+            return false
+        let to = from + direction
+        while (to >= 0 && to < order.length && heightOf(order[to]) <= 0)
+            to += direction
+        if (to < 0 || to >= order.length)
+            return false
+        const result = order.slice()
+        result.splice(from, 1)
+        result.splice(to, 0, id)
+        reordered(result)
+        return true
+    }
+
     function begin(id) {
         if (dragging || order.indexOf(id) < 0)
             return

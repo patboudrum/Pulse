@@ -19,6 +19,7 @@ private slots:
     void applyTokensAlwaysNotifiesAndBumpsTheRevision();
     void playerLayoutFollowsTheSkin();
     void singletonFactoryReturnsTheApplicationInstance();
+    void reducedMotionZeroesTheAnimationLength();
     void builtinSkinResourceIsEmbedded();
     void catalogFindsTheEmbeddedBuiltinSkin();
 };
@@ -143,6 +144,29 @@ void TestTheme::singletonFactoryReturnsTheApplicationInstance() {
     static_assert(!std::is_default_constructible_v<Theme>);
     Theme theme(nullptr);
     QCOMPARE(Theme::create(nullptr, nullptr), &theme);
+}
+
+void TestTheme::reducedMotionZeroesTheAnimationLength() {
+    Theme theme(nullptr);
+    const int normal = theme.animationMs();
+    QVERIFY(normal > 0);
+    QCOMPARE(theme.reduceMotion(), false);
+
+    QSignalSpy length(&theme, &Theme::animationMsChanged);
+    QSignalSpy flag(&theme, &Theme::reduceMotionChanged);
+    theme.setReduceMotion(true);
+    theme.setReduceMotion(true); // no change, no signal
+    QCOMPARE(length.count(), 1);
+    QCOMPARE(flag.count(), 1);
+    QCOMPARE(theme.animationMs(), 0);
+    QVERIFY(theme.reduceMotion());
+
+    // A skin applied meanwhile does not bring the animations back.
+    QVERIFY(theme.applyJson(kOtherTheme));
+    QCOMPARE(theme.animationMs(), 0);
+
+    theme.setReduceMotion(false);
+    QCOMPARE(theme.animationMs(), theme.tokens().animationMs);
 }
 
 void TestTheme::builtinSkinResourceIsEmbedded() {

@@ -110,6 +110,24 @@ TestCase {
         s.value = 0
         fuzzyCompare(s.handleOffset, 50, 0.01)
     }
+    function test_handleMovesInWholePixels() {
+        // A playing position creeps by a fraction of a pixel per tick: the handle only moves by whole device
+        // pixels, so that nothing is redrawn for the sub-pixel steps.
+        const s = makeV({from: 0, to: 1000, value: 0})
+        const ratio = s.Window.window !== null ? s.Window.window.devicePixelRatio : 1
+        let steps = 0
+        let last = s.handleOffset
+        for (let v = 0; v <= 1000; v += 0.7) {
+            s.value = v
+            const pixels = s.handleOffset * ratio
+            verify(Math.abs(pixels - Math.round(pixels)) < 1e-6, "offset " + s.handleOffset)
+            if (s.handleOffset !== last) {
+                steps++
+                last = s.handleOffset
+            }
+        }
+        verify(steps <= 100 * ratio + 1, "the handle moved " + steps + " times along a 100 px track")
+    }
     function test_verticalDragFollowsAndClampsOutside() {
         const s = makeV({from: -12, to: 12, value: 0})
         mousePress(s, 12, 56)

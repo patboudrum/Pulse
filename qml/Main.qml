@@ -193,6 +193,15 @@ Window {
             dock.drag(dy)
     }
 
+    // A key moves a strip (Alt + arrows): in the stack the module passes its neighbour, detached the window (and the
+    // ones docked to it, unless Shift) moves by a step.
+    function stepMove(id, dx, dy, alone) {
+        if (detachedLayout)
+            WindowGroup.nudge(id, dx, dy, alone)
+        else if (dy !== 0)
+            dock.step(id, dy < 0 ? -1 : 1)
+    }
+
     function endMove() {
         if (detachedLayout)
             WindowGroup.endMove()
@@ -359,6 +368,8 @@ Window {
             }
             title: root.title
             maximized: root.maximized
+            stepsEnabled: root.detachedLayout
+            onMoveStepped: (dx, dy, alone) => root.stepMove("player", dx, dy, alone)
             onMoveRequested: root.startMove("player")
             onMoveDragged: root.continueMove(0)
             onMoveFinished: root.endMove()
@@ -440,13 +451,14 @@ Window {
             onMoveStarted: root.startMove("equalizer")
             onMoveDelta: dy => root.continueMove(dy)
             onMoveFinished: root.endMove()
+            onMoveStepped: (dx, dy, alone) => root.stepMove("equalizer", dx, dy, alone)
             height: visible ? implicitHeight : 0
             y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("equalizer")
             z: dock.draggedId === "equalizer" ? 10 : 0
             opacity: dock.draggedId === "equalizer" ? 0.88 : 1
             Behavior on y {
                 enabled: dock.draggedId !== "equalizer" && root.ready && !root.detachedLayout
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.reduceMotion ? 0 : 120; easing.type: Easing.OutCubic }
             }
             anchors {
                 left: parent.left
@@ -465,13 +477,14 @@ Window {
             onMoveStarted: root.startMove("playlist")
             onMoveDelta: dy => root.continueMove(dy)
             onMoveFinished: root.endMove()
+            onMoveStepped: (dx, dy, alone) => root.stepMove("playlist", dx, dy, alone)
             height: visible ? implicitHeight : 0
             y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("playlist")
             z: dock.draggedId === "playlist" ? 10 : 0
             opacity: dock.draggedId === "playlist" ? 0.88 : 1
             Behavior on y {
                 enabled: dock.draggedId !== "playlist" && root.ready && !root.detachedLayout
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.reduceMotion ? 0 : 120; easing.type: Easing.OutCubic }
             }
             onAddFilesRequested: addDialog.open()
             onAddFolderRequested: { folderDialog.replace = false; folderDialog.open() }
@@ -493,13 +506,14 @@ Window {
             onMoveStarted: root.startMove("library")
             onMoveDelta: dy => root.continueMove(dy)
             onMoveFinished: root.endMove()
+            onMoveStepped: (dx, dy, alone) => root.stepMove("library", dx, dy, alone)
             height: visible ? implicitHeight : 0
             y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("library")
             z: dock.draggedId === "library" ? 10 : 0
             opacity: dock.draggedId === "library" ? 0.88 : 1
             Behavior on y {
                 enabled: dock.draggedId !== "library" && root.ready && !root.detachedLayout
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.reduceMotion ? 0 : 120; easing.type: Easing.OutCubic }
             }
             onAddFolderRequested: libraryFolderDialog.open()
             anchors {
@@ -519,13 +533,14 @@ Window {
             onMoveStarted: root.startMove("waveform")
             onMoveDelta: dy => root.continueMove(dy)
             onMoveFinished: root.endMove()
+            onMoveStepped: (dx, dy, alone) => root.stepMove("waveform", dx, dy, alone)
             height: visible ? implicitHeight : 0
             y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("waveform")
             z: dock.draggedId === "waveform" ? 10 : 0
             opacity: dock.draggedId === "waveform" ? 0.88 : 1
             Behavior on y {
                 enabled: dock.draggedId !== "waveform" && root.ready && !root.detachedLayout
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.reduceMotion ? 0 : 120; easing.type: Easing.OutCubic }
             }
             anchors {
                 left: parent.left
@@ -544,13 +559,14 @@ Window {
             onMoveStarted: root.startMove("bigclock")
             onMoveDelta: dy => root.continueMove(dy)
             onMoveFinished: root.endMove()
+            onMoveStepped: (dx, dy, alone) => root.stepMove("bigclock", dx, dy, alone)
             height: visible ? implicitHeight : 0
             y: root.detachedLayout ? 0 : moduleArea.y + dock.yOf("bigclock")
             z: dock.draggedId === "bigclock" ? 10 : 0
             opacity: dock.draggedId === "bigclock" ? 0.88 : 1
             Behavior on y {
                 enabled: dock.draggedId !== "bigclock" && root.ready && !root.detachedLayout
-                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.reduceMotion ? 0 : 120; easing.type: Easing.OutCubic }
             }
             anchors {
                 left: parent.left
@@ -572,6 +588,7 @@ Window {
             onMoveStarted: if (root.detachedLayout) root.startMove("lyrics")
             onMoveDelta: dy => { if (root.detachedLayout) root.continueMove(dy) }
             onMoveFinished: if (root.detachedLayout) root.endMove()
+            onMoveStepped: (dx, dy, alone) => root.stepMove("lyrics", dx, dy, alone)
             y: root.detachedLayout ? 0 : root.sideTop + root.albumArtHeight
             height: !visible ? 0 : (root.detachedLayout || shaded ? implicitHeight : Math.max(implicitHeight, parent.height - y))
             anchors {
@@ -594,6 +611,7 @@ Window {
             onMoveStarted: if (root.detachedLayout) root.startMove("albumart")
             onMoveDelta: dy => { if (root.detachedLayout) root.continueMove(dy) }
             onMoveFinished: if (root.detachedLayout) root.endMove()
+            onMoveStepped: (dx, dy, alone) => root.stepMove("albumart", dx, dy, alone)
             height: visible ? implicitHeight : 0
             y: root.detachedLayout ? 0 : root.sideTop
             anchors {
@@ -747,4 +765,8 @@ Window {
         visible: !root.maximized
         onResizeRequested: edges => chrome.startResize(edges)
     }
+
+
+
+
 }

@@ -109,4 +109,32 @@ TestCase {
         dock.begin("playlist")
         compare(dock.draggedId, "equalizer")
     }
+
+    // --- the keyboard's way ------------------------------------------------------------------
+    function test_aStepPassesTheNeighbour() {
+        verify(dock.step("equalizer", 1))
+        compare(spy.count, 1)
+        compare(spy.signalArguments[0][0].join(), "playlist,equalizer")
+        spy.clear()
+        dock.order = ["playlist", "equalizer"]     // the owner writes it back
+        verify(!dock.step("playlist", -1))         // already first: nowhere to go
+        verify(!dock.step("equalizer", 1))         // and last
+        compare(spy.count, 0)
+    }
+    function test_aStepSkipsHiddenModulesAndStopsAtTheEnds() {
+        dock.order = ["equalizer", "library", "playlist"]
+        dock.heights = ({ equalizer: 100, library: 0, playlist: 300 })   // the library is hidden
+        verify(dock.step("equalizer", 1))
+        compare(spy.signalArguments[0][0].join(), "library,playlist,equalizer")  // past the hidden one too
+        spy.clear()
+        verify(!dock.step("playlist", 1))
+        verify(!dock.step("library", 1))      // a hidden module has no place to move
+        compare(spy.count, 0)
+    }
+    function test_noStepDuringADragOrForAnUnknownModule() {
+        verify(!dock.step("bogus", 1))
+        dock.begin("equalizer")
+        verify(!dock.step("playlist", -1))
+        compare(spy.count, 0)
+    }
 }

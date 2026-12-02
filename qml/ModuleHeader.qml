@@ -25,6 +25,12 @@ Item {
     // and down the stack.
     property bool free: false
 
+    // The strip can be reached with Tab and moved with Alt + the arrows: in the stack ↑ / ↓ pass the module over
+    // its neighbour, in a window of its own all four arrows move the window by `keyStep` pixels (Shift: that window
+    // only, not the ones docked to it). A module that cannot be moved (the album art in the stack) turns it off.
+    property bool stepsEnabled: true
+    readonly property int keyStep: 16
+
     readonly property int barHeight: 22
 
     signal shadeToggled
@@ -32,10 +38,13 @@ Item {
     signal moveStarted
     signal moveDelta(real dy)
     signal moveFinished
+    // A key asked for a step: `dx`, `dy` in pixels (in the stack only the sign of `dy` counts), `alone` with Shift.
+    signal moveStepped(int dx, int dy, bool alone)
 
     // For the tests.
     property alias shadeButton: shadeButton
     property alias closeButton: closeButton
+    property alias keyArea: keyArea
 
     implicitHeight: barHeight + 4
 
@@ -85,6 +94,52 @@ Item {
             right: buttons.left
             top: parent.top
             bottom: parent.bottom
+        }
+
+        // What takes the keyboard: a stop of its own, which a module that cannot move switches off (a disabled item
+        // is skipped by Tab; a binding on `activeFocusOnTab` was found not to follow once the item had the focus).
+        Item {
+            id: keyArea
+            anchors.fill: parent
+            enabled: root.stepsEnabled
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Grouping
+            Accessible.name: root.title
+            Accessible.description: root.free ? qsTr("Alt and the arrow keys move the window (with Shift: this window only)")
+                                              : qsTr("Alt and the up and down arrow keys move the module")
+            Keys.onPressed: event => {
+                if (!root.stepsEnabled || !(event.modifiers & Qt.AltModifier))
+                    return
+                const alone = (event.modifiers & Qt.ShiftModifier) !== 0
+                const step = root.keyStep
+                let dx = 0
+                let dy = 0
+                if (event.key === Qt.Key_Up)
+                    dy = -step
+                else if (event.key === Qt.Key_Down)
+                    dy = step
+                else if (event.key === Qt.Key_Left && root.free)
+                    dx = -step
+                else if (event.key === Qt.Key_Right && root.free)
+                    dx = step
+                else
+                    return
+                event.accepted = true
+                root.moveStepped(dx, dy, alone)
+            }
+
+            Rectangle {
+                anchors {
+                    fill: parent
+                    topMargin: 3
+                    bottomMargin: 3
+                    leftMargin: root.margin
+                }
+                radius: 5
+                color: "transparent"
+                border.width: keyArea.activeFocus ? 2 : 0
+                border.color: Theme.focusRing
+            }
         }
 
         // Measured on the scene: the module moves under the pointer while it is dragged, so a

@@ -91,6 +91,24 @@ MenuBar {
             }
         }
 
+        // The size of the whole interface, on top of the desktop's own scale. Qt reads the factor once as the
+        // application starts: a change is for the next start (the title says so).
+        PulseMenu {
+            id: interfaceSizeMenu
+            title: qsTr("Interface size (next start)")
+            Instantiator {
+                model: Settings.interfaceScales
+                delegate: PulseMenuItem {
+                    required property int modelData
+                    text: modelData + " %"
+                    marked: Settings.interfaceScale === modelData
+                    onTriggered: Settings.interfaceScale = modelData
+                }
+                onObjectAdded: (index, object) => interfaceSizeMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => interfaceSizeMenu.removeItem(object)
+            }
+        }
+
         // The list of outputs is read when the submenu opens (devices come and go).
         PulseMenu {
             id: outputMenu
@@ -267,6 +285,7 @@ MenuBar {
         PulseMenuItem { action: root.actions.shadeBigClock }
         PulseMenuItem { action: root.actions.shadeWaveform }
         PulseMenuItem { action: root.actions.reduceTransparency }
+        PulseMenuItem { action: root.actions.reduceMotion }
         PulseMenuItem { action: root.actions.skins }
         PulseMenuSeparator {}
         PulseMenuItem { action: root.actions.detached }

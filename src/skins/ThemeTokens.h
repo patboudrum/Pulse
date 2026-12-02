@@ -25,7 +25,7 @@ struct ThemeTokens {
     QColor textMuted = QColor(0xa0, 0xa0, 0xb8);
     QColor hover = QColor(255, 255, 255, 26);
     QColor pressed = QColor(255, 255, 255, 46);
-    QColor danger = QColor(0xe5, 0x48, 0x4d);
+    QColor danger = QColor(0xec, 0x5a, 0x5f);
     QColor focusRing = QColor(0x8b, 0x5c, 0xf6);
     QColor accent = QColor(0x8b, 0x5c, 0xf6);
     /// Spectrum analyser gradient (bottom → top).
@@ -77,5 +77,11 @@ inline constexpr int kThemeSchemaVersion = 1;
 
 /// Parses `#RGB`, `#RRGGBB` or `#RRGGBBAA` (CSS order: alpha last). Anything else → nullopt.
 [[nodiscard]] std::optional<QColor> parseColor(QStringView text);
+
+/// WCAG 2 contrast ratio (1 … 21) between @p foreground and @p background. A translucent colour
+/// is first laid over @p backdrop (opaque; black by default), @p foreground over the result for
+/// @p background.
+[[nodiscard]] double contrastRatio(const QColor& foreground, const QColor& background,
+                                   const QColor& backdrop = Qt::black);
 
 } // namespace pulse::skins

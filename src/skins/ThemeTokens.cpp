@@ -7,6 +7,7 @@
 
 #include <QLatin1StringView>
 
+#include <algorithm>
 #include <cmath>
 
 namespace pulse::skins {
@@ -226,6 +227,31 @@ ParsedTheme parseTheme(const QByteArray& json) {
 
     result.tokens = tokens;
     return result;
+}
+
+namespace {
+
+QColor over(const QColor& top, const QColor& below) {
+    const double a = top.alphaF();
+    return QColor::fromRgbF(top.redF() * a + below.redF() * (1.0 - a),
+                            top.greenF() * a + below.greenF() * (1.0 - a),
+                            top.blueF() * a + below.blueF() * (1.0 - a));
+}
+
+double relativeLuminance(const QColor& c) {
+    const auto linear = [](double v) {
+        return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+}
+
+} // namespace
+
+double contrastRatio(const QColor& foreground, const QColor& background, const QColor& backdrop) {
+    const QColor ground = over(background, over(backdrop, Qt::black));
+    const double a = relativeLuminance(over(foreground, ground));
+    const double b = relativeLuminance(ground);
+    return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05);
 }
 
 } // namespace pulse::skins

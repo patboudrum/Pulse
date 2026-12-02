@@ -18,6 +18,9 @@ namespace {
 /// Thickness of the oscilloscope trace, in pixels.
 constexpr double kScopeThickness = 1.5;
 
+/// Frame period of a falling cap when the analysis is not running (60 Hz).
+constexpr int kCapFrameMs = 16;
+
 std::vector<double> toVector(const QList<qreal>& list) {
     return std::vector<double>(list.cbegin(), list.cend());
 }
@@ -26,6 +29,9 @@ std::vector<double> toVector(const QList<qreal>& list) {
 
 SpectrumView::SpectrumView(QQuickItem* parent) : QQuickItem(parent) {
     setFlag(ItemHasContents, true);
+    m_capTimer.setSingleShot(true);
+    m_capTimer.setInterval(kCapFrameMs);
+    connect(&m_capTimer, &QTimer::timeout, this, &SpectrumView::refresh);
 }
 
 void SpectrumView::refresh() {
@@ -53,6 +59,8 @@ void SpectrumView::setSource(SpectrumProvider* source) {
     if (m_source != nullptr) {
         // A new frame: just ask for a repaint; the data is read when painting.
         connect(m_source, &SpectrumProvider::frameChanged, this, &SpectrumView::refresh);
+        // The analysis stopping hands the caps over to their own timer: paint once more.
+        connect(m_source, &SpectrumProvider::runningChanged, this, &SpectrumView::refresh);
     }
     emit sourceChanged();
     refresh();
@@ -204,8 +212,11 @@ QSGNode* SpectrumView::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* /*
     }
     node->markDirty(QSGNode::DirtyGeometry);
 
-    if (again) {
-        update(); // a cap is still falling: draw the next frame even if no new data arrives
+    if (again && (m_source == nullptr || !m_source->running())) {
+        // A cap is still falling and no analysis frame is coming to move it: draw the next one,
+        // 16 ms from now rather than at once (a render loop on a fast screen would paint at its
+        // refresh rate). While the analysis runs, its frames (≈ 60 Hz) already do this.
+        m_capTimer.start();
     }
     return node;
 }

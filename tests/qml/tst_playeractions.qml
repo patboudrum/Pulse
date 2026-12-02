@@ -111,6 +111,27 @@ TestCase {
         keyClick(Qt.Key_X)
         compare(PlayerController.calls, ["play"])
     }
+    // Phase 11.2: the menus are reached with the keyboard alone: Alt + the underlined letter opens one, Down / Up
+    // pick an entry, Enter runs it, Escape closes. (Left / Right do not pass from one menu to the next: Qt's
+    // menu bar leaves that to the pointer; Alt + another letter goes there directly.)
+    SignalSpy { id: openSpy; target: actions; signalName: "openRequested" }
+    function test_menusOpenWithAltAndTheirLetter() {
+        openSpy.clear()
+        keyClick(Qt.Key_F, Qt.AltModifier)
+        tryVerify(() => menuBar.menuOpen)
+        keyClick(Qt.Key_Down)                        // the first entry: Open files…
+        keyClick(Qt.Key_Return)
+        tryVerify(() => !menuBar.menuOpen)
+        compare(openSpy.count, 1)
+        keyClick(Qt.Key_V, Qt.AltModifier)           // View
+        tryVerify(() => menuBar.menuOpen)
+        keyClick(Qt.Key_Escape)
+        tryVerify(() => !menuBar.menuOpen)
+        keyClick(Qt.Key_O, Qt.AltModifier)           // Options
+        tryVerify(() => menuBar.menuOpen)
+        keyClick(Qt.Key_Escape)
+        tryVerify(() => !menuBar.menuOpen)
+    }
     // Phase 9.4: the Big Clock and the Waveform Seeker are shown / hidden and shaded from the View menu and by Alt+B / Alt+W.
     function test_bigClockAndWaveformShortcuts() {
         Settings.bigClockVisible = false

@@ -91,6 +91,13 @@ public:
     Q_INVOKABLE void moveTo(QPoint cursor);
     Q_INVOKABLE void endMove();
 
+    /// Moves @p id by (@p dx, @p dy) device-independent pixels in one go, with the windows docked
+    /// to it unless @p alone: the keyboard's way of moving a window (the pointer's is `beginMove`).
+    /// There is no snapping (a step smaller than the snap distance would otherwise be pulled back),
+    /// and a step that would take the window out of every screen is refused. False if nothing
+    /// moved.
+    Q_INVOKABLE bool nudge(const QString& id, int dx, int dy, bool alone = false);
+
     /// The ids of the windows docked to @p id (not counting itself), directly or through others.
     [[nodiscard]] Q_INVOKABLE QStringList dockedWith(const QString& id) const;
 

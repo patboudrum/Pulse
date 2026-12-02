@@ -84,7 +84,7 @@ Written `#RGB`, `#RRGGBB` or `#RRGGBBAA` (**alpha last**, like CSS: `#FFFFFF1F` 
 | `textMuted` | Secondary text (labels, hints, tags) | `#A0A0B8` |
 | `hover` | Highlight under the mouse | `#FFFFFF1A` |
 | `pressed` | Highlight while pressed | `#FFFFFF2E` |
-| `danger` | Destructive actions, errors | `#E5484D` |
+| `danger` | Destructive actions, errors | `#EC5A5F` |
 | `focusRing` | Keyboard-focus outline | `#8B5CF6` |
 | `accent` | Sliders' filled part, the active button, the current item | `#8B5CF6` |
 | `spectrumStart`, `spectrumEnd` | The spectrum bars' gradient, bottom → top | `#8B5CF6`, `#22D3EE` |
@@ -172,8 +172,10 @@ an archive with an unsafe path (`..`, absolute, drive letter, symbolic link), en
 
 ## Good to know
 
-- **Contrast.** Keep `text` readable on both `solidTint` and `glassTint` (aim for a 7:1 ratio, 4.5:1 for `textMuted`) and `accent` visible
-  against them (3:1). Remember `glassTint` sits on a blurred wallpaper you do not control; the shipped skins are checked by an automated test.
+- **Contrast.** The shipped skins are checked by an automated test (`test_skincontrast`, WCAG 2 ratios, on `solidTint` and on the recessed
+  `insetTint` laid over it, over a white and over a black backdrop): `text`, `textMuted` and `danger` at least **4.5:1**, `focusRing` and
+  `accent` at least **3:1**. Hold your skin to the same numbers. `glassTint` sits on a blurred wallpaper you do not control, so it cannot be
+  guaranteed: the opaque `solidTint` is what "Reduce transparency" shows, and what has to be readable.
 - **Same id as a built-in skin?** The built-in one wins; give yours another folder name.
 - **Skin missing or broken at start-up?** PULSE starts with Pulse Glass Dark and tells you in the skins dialog; your choice is kept, so
   the skin comes back as soon as the folder is fixed.

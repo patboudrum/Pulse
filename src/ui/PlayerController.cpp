@@ -21,6 +21,9 @@ PlayerController* g_instance = nullptr;
 
 /// Poll period while playing (~30 Hz: smooth enough for a position display).
 constexpr int kPollIntervalMs = 33;
+/// A pause (or stop, or no file) this long lets the output device rest: no wake-ups for silence.
+/// Longer than any pause-resume-seek gesture, so those never pay the few ms of restarting it.
+constexpr int kParkDelayMs = 5000;
 /// "Previous" restarts the current track when it has played longer than this (classic behaviour).
 constexpr double kRestartThresholdSeconds = 3.0;
 
@@ -62,6 +65,14 @@ PlayerController::PlayerController(std::unique_ptr<audio::AudioEngine> engine, Q
     m_timer.setInterval(kPollIntervalMs);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &PlayerController::refresh);
+    m_parkTimer.setSingleShot(true);
+    m_parkTimer.setInterval(kParkDelayMs);
+    connect(&m_parkTimer, &QTimer::timeout, this, [this] {
+        if (m_state != Playing) {
+            m_engine->parkOutput();
+        }
+    });
+    m_parkTimer.start(); // nothing is playing yet
     if (!m_engine->isReady()) {
         qWarning("Audio output unavailable: %s", m_engine->deviceError().c_str());
         m_error = tr("No audio output device is available.");
@@ -655,6 +666,11 @@ void PlayerController::refresh() {
         m_timer.start();
     } else if (m_state != Playing && m_timer.isActive()) {
         m_timer.stop();
+    }
+    if (m_state == Playing) {
+        m_parkTimer.stop();
+    } else {
+        m_parkTimer.start(); // restarts: the device rests once nothing has happened for a while
     }
 
     const double position = m_engine->positionSeconds();

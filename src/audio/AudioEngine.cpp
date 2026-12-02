@@ -25,6 +25,15 @@ constexpr float kFadeSeconds = 0.01F;
 /// When the current track is fully decoded and nothing follows, playback is declared over once no
 /// more than this much audio remains in the ring (before that, a successor can still be added).
 constexpr std::size_t kSealMs = 50;
+/// How long the decoder thread sleeps when its ring is full: the ring holds ~1.4 s, so while
+/// playing a check every 20 ms refills it long before it runs dry; while paused, stopped or at
+/// the end of the stream nothing drains the ring, and what could change (a seek, a successor, a
+/// quit) wakes the thread by itself through `m_wake`.
+constexpr std::chrono::milliseconds kRingFullWait{20};
+constexpr std::chrono::milliseconds kParkedWait{100};
+/// Manual mode (no device: the test, not the sound card, pulls the audio) is drained far faster
+/// than real time, so its decoder keeps the short wait it always had.
+constexpr std::chrono::milliseconds kManualWait{5};
 
 const char* backendTag(ma_backend backend) {
     switch (backend) {
@@ -167,8 +176,34 @@ std::vector<OutputDevice> AudioEngine::outputDevices() {
 }
 
 bool AudioEngine::outputLost() const {
-    return m_device->deviceInitialised &&
+    return m_device->deviceInitialised && !m_parked &&
            ma_device_get_state(&m_device->device) != ma_device_state_started;
+}
+
+void AudioEngine::parkOutput() {
+    if (m_manual || m_parked || !m_device->deviceInitialised || !m_ready) {
+        return;
+    }
+    // The callback serves seek flushes and the decoder thread waits for it: only stop it when
+    // nothing is pending (a seek is always requested from this thread, so nothing can start one
+    // behind our back).
+    if (m_state.load(std::memory_order_acquire) == PlaybackState::Playing || seeking() ||
+        m_flushRequest.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (ma_device_stop(&m_device->device) == MA_SUCCESS) { // waits for the callback to return
+        m_parked = true;
+    }
+}
+
+void AudioEngine::ensureOutputRunning() {
+    if (!m_parked) {
+        return;
+    }
+    m_parked = false;
+    // If it does not start (device gone while parked) the device is not "started" and
+    // `outputLost` says so: the controller's recovery takes over.
+    (void)ma_device_start(&m_device->device);
 }
 
 void AudioEngine::closeDevice() {
@@ -212,9 +247,11 @@ bool AudioEngine::openDevice(const std::string& id, std::string& error) {
         return false;
     }
     m_device->deviceInitialised = true;
+    m_parked = false;
 
     // The device keeps running while a file is loaded (silent when paused / stopped): the callback
-    // is what services seek flushes, so it must stay alive.
+    // is what services seek flushes, so it must stay alive. `parkOutput` stops it after a long
+    // pause, and `ensureOutputRunning` starts it again before anything needs the callback.
     result = ma_device_start(&m_device->device);
     if (result != MA_SUCCESS) {
         error = ma_result_description(result);
@@ -358,7 +395,8 @@ LoadResult AudioEngine::load(const std::filesystem::path& path) {
 
 void AudioEngine::beginTrack(std::unique_ptr<IDecoder> decoder, const std::filesystem::path& path,
                              std::uint64_t serial) {
-    stopDecoderThread(); // also forgets the prepared next track
+    ensureOutputRunning(); // the decoder thread's first flush needs the callback
+    stopDecoderThread();   // also forgets the prepared next track
     m_state.store(PlaybackState::Stopped, std::memory_order_release);
     m_current.totalFrames = decoder->totalFrames();
     m_current.decoder = std::move(decoder);
@@ -432,7 +470,7 @@ NextResult AudioEngine::prepareNext(const std::filesystem::path& path) {
     m_next.serial = ++m_serialCounter;
     result.status = NextStatus::Ready;
     result.serial = m_next.serial;
-    m_wake.notify_all(); // a decoder waiting at the end of the current track can move on now
+    wakeDecoder(); // a decoder waiting at the end of the current track can move on now
     return result;
 }
 
@@ -449,6 +487,7 @@ void AudioEngine::play() {
     if (!m_hasMedia) {
         return;
     }
+    ensureOutputRunning();
     if (m_needsRewind.exchange(false)) {
         requestSeek(0);
     }
@@ -532,6 +571,7 @@ void AudioEngine::clearAnalysis() {
 }
 
 void AudioEngine::requestSeek(std::int64_t frame) {
+    ensureOutputRunning(); // the flush that follows a seek is done by the callback
     {
         // Under the lock so that the decoder thread, deciding at the end of a track whether
         // anything follows, sees either the whole request or none of it.
@@ -540,13 +580,20 @@ void AudioEngine::requestSeek(std::int64_t frame) {
         m_seekTarget.store(frame, std::memory_order_relaxed);
         m_seekRequested.fetch_add(1, std::memory_order_release);
     }
+    wakeDecoder();
+}
+
+void AudioEngine::wakeDecoder() {
+    {
+        std::lock_guard lock(m_wakeMutex);
+    } // pairs with the predicate of the decoder's wait
     m_wake.notify_all();
 }
 
 void AudioEngine::joinDecoderThread() {
     if (m_thread.joinable()) {
         m_quit.store(true, std::memory_order_release);
-        m_wake.notify_all();
+        wakeDecoder();
         m_thread.join();
     }
 }
@@ -666,9 +713,19 @@ void AudioEngine::decodeLoop() {
             continue;
         }
 
-        if (m_eof.load(std::memory_order_relaxed) || m_ring.writeAvailable() < chunk.size()) {
+        const bool eof = m_eof.load(std::memory_order_relaxed);
+        if (eof || m_ring.writeAvailable() < chunk.size()) {
+            const bool draining =
+                !eof && m_state.load(std::memory_order_relaxed) == PlaybackState::Playing;
             std::unique_lock lock(m_wakeMutex);
-            m_wake.wait_for(lock, std::chrono::milliseconds(5));
+            // The predicate is read under the lock `wakeDecoder` takes before notifying, so a
+            // seek or a quit cannot slip between the check and the wait (a parked thread would
+            // otherwise sleep its whole 100 ms).
+            const auto wait = m_manual ? kManualWait : (draining ? kRingFullWait : kParkedWait);
+            m_wake.wait_for(lock, wait, [&] {
+                return m_quit.load(std::memory_order_acquire) ||
+                       m_seekRequested.load(std::memory_order_acquire) != handled;
+            });
             continue;
         }
 

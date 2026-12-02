@@ -68,6 +68,7 @@ Item {
     // --- Options / View -----------------------------------------------------------------------
     property alias remainingTime: remainingTimeAction
     property alias reduceTransparency: reduceTransparencyAction
+    property alias reduceMotion: reduceMotionAction
     property alias equalizer: equalizerAction
     property alias playlist: playlistAction
     property alias library: libraryAction
@@ -239,6 +240,13 @@ Item {
         checkable: true
         checked: Settings.reduceTransparency
         onToggled: Settings.reduceTransparency = checked
+    }
+    PulseAction {
+        id: reduceMotionAction
+        text: qsTr("Reduce animations")
+        checkable: true
+        checked: Settings.reduceMotion
+        onToggled: Settings.reduceMotion = checked
     }
     // Show / hide and shade of the stacked modules.
     PulseAction {

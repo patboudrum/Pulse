@@ -15,7 +15,13 @@ PulseDialog {
                                          actions.seekBack, actions.seekForward, actions.shuffle, actions.repeat] },
         { title: qsTr("Sound"), items: [actions.volumeUp, actions.volumeDown, actions.mute] },
         { title: qsTr("General"), items: [actions.open, actions.add, actions.openFolder, actions.addFolder, actions.savePlaylist, actions.remainingTime, actions.equalizer, actions.playlist, actions.library, actions.albumArt, actions.lyrics, actions.bigClock, actions.waveform,
-                                          actions.miniPlayer, actions.minimize, actions.toggleMaximize, actions.shortcuts, actions.quit] }
+                                          actions.miniPlayer, actions.minimize, actions.toggleMaximize, actions.shortcuts, actions.quit] },
+        // Not actions: the keys of the controls themselves.
+        { title: qsTr("Keyboard navigation"), items: [
+            { label: qsTr("Next / previous control"), shortcutText: qsTr("Tab / Shift+Tab") },
+            { label: qsTr("Open a menu"), shortcutText: qsTr("Alt+letter") },
+            { label: qsTr("Move a module up / down"), shortcutText: qsTr("Alt+↑ / Alt+↓") },
+            { label: qsTr("Move a window (separate windows)"), shortcutText: qsTr("Alt+arrows") } ] }
     ]
 
     Repeater {

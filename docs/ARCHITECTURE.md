@@ -645,6 +645,32 @@ Settings.outputDevice ("audio/outputDevice") ──main──> EngineOptions.out
 - Threading: still one control thread; the callback is never running while the pipeline is rebuilt (the device is closed first),
   so no new synchronisation is needed.
 
+### Idle cost (phase 11.1, ADR-0049)
+
+- **The output device rests.** `PlayerController` restarts a 5 s single-shot timer on every refresh that finds the engine not
+  playing (paused, stopped, no file: also at start-up); when it fires, `AudioEngine::parkOutput()` stops the miniaudio device
+  (`ma_device_stop`). `play` / `seek` / `stop` / `load` call `ensureOutputRunning()` first (a seek flush is served by the callback,
+  which the decoder thread waits for). Control thread only, so no lock; `outputLost()` is false while parked. A paused PULSE costs 0 %
+  (it was ≈ 2 %: the PipeWire / PulseAudio worker waking for silence).
+- **The decoder thread sleeps by what can change.** Ring full while playing: 20 ms (the ring holds ≈ 1.4 s); paused / stopped / sealed:
+  100 ms; manual (test) mode keeps 5 ms. The wait has a predicate (quit, seek) read under the lock `wakeDecoder()` takes before
+  notifying, so a wake-up cannot be lost.
+- **Frames.** `SpectrumView` draws on the analysis' frames (≈ 60 Hz); a falling cap with no analysis running asks for its own frame
+  through a 16 ms single-shot timer, never `update()` from `updatePaintNode` (that ran at the screen's refresh rate: ≈ 100 fps here).
+  `PulseSlider` rounds handle / fill to whole device pixels, so a moving position redraws the window ≈ once a second instead of 30 times.
+- **Memory.** `core::releaseFreedMemory()` (`malloc_trim`, glibc only) runs 2 s after each library scan.
+
+
+### Accessibility, interface size, reduced motion (phase 11.2, ADR-0050)
+
+- **Interface size.** `Settings.interfaceScale` (percent; `Settings::kInterfaceScales`) → `main` sets `QT_SCALE_FACTOR` *before* `QGuiApplication`
+  from `Settings::savedInterfaceScale(path)` (a read-only look at the file), unless the user's environment already sets it. Applied at the next start.
+- **Reduced motion.** `Settings.reduceMotion` → `Theme::setReduceMotion` (connected in `main`) → `Theme.reduceMotion` / `Theme.animationMs` (0 while on).
+  QML animations read one of the two; `MarqueeText` stops scrolling and elides.
+- **Contrast.** `skins::contrastRatio()` (WCAG 2, `ThemeTokens.h`); `test_skincontrast` reads `skins/*/skin.json`.
+- **Keyboard moves.** `ModuleHeader.keyArea` (a child of the name area, `enabled: stepsEnabled`) turns Alt+arrows into `moveStepped(dx, dy, alone)`,
+  which each module forwards (as for `moveStarted`) and `Main.stepMove(id, …)` answers: stacked, `ModuleDock.step(id, ±1)` → `reordered`; detached,
+  `WindowGroup.nudge(id, dx, dy, alone)`. `TitleBar` does the same for the player's window (`stepsEnabled` = detached layout).
 
 ### Window layout: modules, mini-player, placement, detached windows (phases 6.1 - 6.4, ADR-0027 - 0030)
 

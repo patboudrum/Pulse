@@ -8,6 +8,7 @@
 #include <QList>
 #include <QPointer>
 #include <QQuickItem>
+#include <QTimer>
 
 #include <QtQml/qqmlregistration.h>
 
@@ -25,7 +26,9 @@ namespace pulse::ui {
 ///
 /// Peak-hold caps fall by themselves, driven by the render loop's frame times; a frame is only
 /// requested while data changes or a cap is still falling, so a view whose sound has stopped is
-/// idle.
+/// idle. While the analysis runs its frames drive the view; once it has stopped, a falling cap
+/// asks for its own frames at 60 Hz at most (not at the screen's refresh rate: on a 120 Hz screen
+/// that would double the cost of the fall for nothing).
 class SpectrumView : public QQuickItem {
     Q_OBJECT
     QML_NAMED_ELEMENT(SpectrumView)
@@ -109,6 +112,7 @@ private:
     qreal m_barGap = 2.0;
 
     PeakHold m_peaks;
+    QTimer m_capTimer; ///< single shot: the next frame of a falling cap, when no analysis drives us
     QElapsedTimer m_frameClock; ///< time between two paints, for the peak caps
     Mesh m_mesh;                ///< reused between frames (no allocation once it has grown)
 };

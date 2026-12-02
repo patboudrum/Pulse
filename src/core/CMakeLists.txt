@@ -2,6 +2,8 @@
 add_library(pulse_core STATIC
     AppInfo.cpp
     AppInfo.h
+    MemoryTrim.cpp
+    MemoryTrim.h
 )
 add_library(pulse::core ALIAS pulse_core)
 

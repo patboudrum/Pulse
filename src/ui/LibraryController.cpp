@@ -1,5 +1,6 @@
 #include "ui/LibraryController.h"
 
+#include "core/MemoryTrim.h"
 #include "library/LibraryFolders.h"
 #include "library/LibraryScanner.h"
 #include "ui/PlayerController.h"
@@ -25,6 +26,8 @@ LibraryController* g_instance = nullptr;
 /// How long reloads asked for during a scan are held back: a scan reports every batch, and the
 /// lists should not be rebuilt twenty times a second.
 constexpr int kReloadDelayMs = 500;
+/// After a scan, how long before the memory it freed is handed back to the system.
+constexpr int kTrimDelayMs = 2000;
 
 /// How often the time spent playing is added up (a play is counted within this of its threshold).
 constexpr int kListenTickMs = 250;
@@ -121,6 +124,9 @@ LibraryController::LibraryController(PlayerController& player, const QString& da
         setScanning(false);
         m_reloadTimer.stop();
         reloadAll(); // the lists are final now: counts, scan dates
+        // The scan held every path and tag it met: once the queued results have been dealt with,
+        // give what it freed back to the system.
+        QTimer::singleShot(kTrimDelayMs, this, [] { pulse::core::releaseFreedMemory(); });
     });
     connect(scanner, &pulse::library::LibraryScanner::progress, this,
             [this](const pulse::library::ScanSummary& summary) {

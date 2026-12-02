@@ -114,6 +114,7 @@ target_include_directories(pulse_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_features(pulse_ui PUBLIC cxx_std_20)
 target_link_libraries(pulse_ui PUBLIC
     pulse::audio
+    pulse::core
     pulse::cover
     pulse::library
     pulse::lyrics

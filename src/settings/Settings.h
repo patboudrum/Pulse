@@ -2,6 +2,7 @@
 
 #include "settings/WindowPlacement.h"
 
+#include <QList>
 #include <QObject>
 #include <QSettings>
 #include <QString>
@@ -56,6 +57,15 @@ class Settings : public QObject {
     /// Forces the opaque (non-glass) look.
     Q_PROPERTY(bool reduceTransparency READ reduceTransparency WRITE setReduceTransparency NOTIFY
                    reduceTransparencyChanged)
+    /// No transitions, slides or scrolling text (ADR-0050). The audio visualization is not
+    /// affected: it is the content, and View ▸ Visualization ▸ Off turns it off.
+    Q_PROPERTY(bool reduceMotion READ reduceMotion WRITE setReduceMotion NOTIFY reduceMotionChanged)
+    /// The sizes offered, in percent (for the menu).
+    Q_PROPERTY(QList<int> interfaceScales READ interfaceScales CONSTANT)
+    /// Size of the whole interface in percent (100, 125, 150, 175 or 200), on top of the
+    /// desktop's own scale. Applied at the next start (`QT_SCALE_FACTOR` is read once).
+    Q_PROPERTY(
+        int interfaceScale READ interfaceScale WRITE setInterfaceScale NOTIFY interfaceScaleChanged)
     /// Identifier of the active skin (folder name / skin id, never a path).
     Q_PROPERTY(QString skin READ skin WRITE setSkin NOTIFY skinChanged)
     /// Audio output chosen by the user, as `AudioEngine` names it ("<backend>:<hex>"); empty means
@@ -202,6 +212,15 @@ public:
     /// True if @p id is a well-formed skin identifier (letters, digits, `.`, `_`, `-`; no path
     /// separators, so it can never escape the skins directory).
     [[nodiscard]] static bool isValidSkinId(const QString& id);
+
+    /// The sizes of the interface offered (percent).
+    static constexpr std::array<int, 5> kInterfaceScales{100, 125, 150, 175, 200};
+    /// True if @p percent is one of `kInterfaceScales`.
+    [[nodiscard]] static bool isValidInterfaceScale(int percent);
+    /// The interface size saved in the preferences file at @p path (100 if there is none or it is
+    /// not valid). Reads the file only and never writes: `main` needs the answer before the
+    /// application object exists, so before `Settings` can.
+    [[nodiscard]] static int savedInterfaceScale(const QString& path);
     /// True if @p id is empty (system default) or shaped like an output device id: a lower-case
     /// backend tag, a colon and hexadecimal digits.
     [[nodiscard]] static bool isValidOutputDeviceId(const QString& id);
@@ -213,6 +232,13 @@ public:
 
     [[nodiscard]] bool reduceTransparency() const;
     void setReduceTransparency(bool reduce);
+
+    [[nodiscard]] bool reduceMotion() const;
+    void setReduceMotion(bool reduce);
+
+    [[nodiscard]] QList<int> interfaceScales() const;
+    [[nodiscard]] int interfaceScale() const;
+    void setInterfaceScale(int percent);
 
     [[nodiscard]] QString skin() const;
     void setSkin(const QString& skin);
@@ -310,6 +336,8 @@ public:
 signals:
     void languageChanged();
     void reduceTransparencyChanged();
+    void reduceMotionChanged();
+    void interfaceScaleChanged();
     void skinChanged();
     void outputDeviceChanged();
     void showRemainingTimeChanged();
@@ -352,6 +380,8 @@ private:
     std::unique_ptr<QSettings> m_store;
     QString m_language;
     bool m_reduceTransparency = false;
+    bool m_reduceMotion = false;
+    int m_interfaceScale = 100;
     QString m_skin;
     QString m_outputDevice; ///< empty = system default
     bool m_showRemainingTime = false;

@@ -52,8 +52,15 @@ Item {
     readonly property int handleSize: 12
     readonly property real trackStart: handleSize / 2
     readonly property real trackLength: Math.max(1, (vertical ? height : width) - handleSize)
+    // A distance along the slider, rounded to a whole device pixel. A playing position moves the handle by a
+    // fraction of a pixel every 33 ms: drawn as is, each step is a new frame of the whole window for something
+    // nobody can see; rounded, the window is redrawn only when the handle really moves (about once a second).
+    function snap(distance) {
+        const ratio = root.Window.window !== null ? root.Window.window.devicePixelRatio : 1
+        return Math.round(distance * ratio) / ratio
+    }
     // Where the handle's centre is along the track, as a distance from `trackStart`.
-    readonly property real handleOffset: (vertical ? 1 - fraction : fraction) * trackLength
+    readonly property real handleOffset: snap((vertical ? 1 - fraction : fraction) * trackLength)
     // The focus ring is for keyboard users: not after a click.
     property bool pointerFocus: false
 
@@ -162,10 +169,10 @@ Item {
             readonly property real origin: root.fillFromCenter ? 0.5 : 0
             readonly property real low: Math.min(origin, root.fraction)
             readonly property real high: Math.max(origin, root.fraction)
-            x: root.vertical ? 0 : low * parent.width
-            y: root.vertical ? (1 - high) * parent.height : 0
-            width: root.vertical ? parent.width : (high - low) * parent.width
-            height: root.vertical ? (high - low) * parent.height : parent.height
+            x: root.vertical ? 0 : root.snap(low * parent.width)
+            y: root.vertical ? root.snap((1 - high) * parent.height) : 0
+            width: root.vertical ? parent.width : root.snap((high - low) * parent.width)
+            height: root.vertical ? root.snap((high - low) * parent.height) : parent.height
             radius: parent.radius
             color: Theme.accent
         }

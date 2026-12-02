@@ -42,6 +42,8 @@ private slots:
     void dockedWindowsAreReportedFromEitherEnd();
     void aMoveCarriesTheDockedGroup();
     void aMoveAloneLeavesTheGroup();
+    void aKeyboardStepMovesTheGroupWithoutSnapping();
+    void aKeyboardStepCanBeRefusedOrAlone();
     void theWindowsFollowTheCursorFromWhereTheMoveBegan();
     void aWindowSticksToAnotherOneWithinReach();
     void aWindowSticksToTheEdgeOfTheScreen();
@@ -119,6 +121,52 @@ void TestWindowGroup::aMoveAloneLeavesTheGroup() {
     QCOMPARE(equalizer->position(), QPoint(200, 650));
     QCOMPARE(player->position(), QPoint(200, 200));
     QVERIFY(group.dockedWith("player").isEmpty()); // no longer docked
+}
+
+void TestWindowGroup::aKeyboardStepMovesTheGroupWithoutSnapping() {
+    QTemporaryDir dir;
+    Settings settings(iniIn(dir));
+    WindowGroup group(settings);
+    auto player = windowAt(QRect(200, 200, 400, 300));
+    auto equalizer = windowAt(QRect(200, 500, 400, 100));
+    auto playlist = windowAt(QRect(620, 100, 150, 100)); // 30 px from the screen's right edge
+    group.add("player", player.get());
+    group.add("equalizer", equalizer.get());
+    group.add("playlist", playlist.get());
+
+    QVERIFY(group.nudge("player", 16, 0));
+    QVERIFY(!group.moving()); // a step is one go: nothing is left begun
+    QCOMPARE(player->position(), QPoint(216, 200));
+    QCOMPARE(equalizer->position(), QPoint(216, 500)); // the docked window goes with it
+    QCOMPARE(playlist->position(), QPoint(620, 100));
+
+    // 5 px from the screen's edge is within the snapping reach of a drag, but a step is exact.
+    QVERIFY(group.nudge("playlist", 25, 0));
+    QCOMPARE(playlist->position(), QPoint(645, 100));
+}
+
+void TestWindowGroup::aKeyboardStepCanBeRefusedOrAlone() {
+    QTemporaryDir dir;
+    Settings settings(iniIn(dir));
+    WindowGroup group(settings);
+    auto player = windowAt(QRect(200, 200, 400, 300));
+    auto equalizer = windowAt(QRect(200, 500, 400, 100));
+    group.add("player", player.get());
+    group.add("equalizer", equalizer.get());
+
+    QVERIFY(group.nudge("equalizer", 0, 16, true));
+    QCOMPARE(equalizer->position(), QPoint(200, 516));
+    QCOMPARE(player->position(), QPoint(200, 200));
+
+    // Far off every screen: refused, nothing moves.
+    QVERIFY(!group.nudge("player", 100000, 0));
+    QCOMPARE(player->position(), QPoint(200, 200));
+    // Unknown window.
+    QVERIFY(!group.nudge("nobody", 1, 1));
+    // Not while a pointer move is going on.
+    QVERIFY(group.beginMove("player"));
+    QVERIFY(!group.nudge("player", 16, 0));
+    group.endMove();
 }
 
 void TestWindowGroup::theWindowsFollowTheCursorFromWhereTheMoveBegan() {

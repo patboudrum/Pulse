@@ -28,6 +28,7 @@ TestCase {
     SignalSpy { id: startSpy; target: strip; signalName: "moveStarted" }
     SignalSpy { id: deltaSpy; target: strip; signalName: "moveDelta" }
     SignalSpy { id: finishSpy; target: strip; signalName: "moveFinished" }
+    SignalSpy { id: stepSpy; target: strip; signalName: "moveStepped" }
     SignalSpy { id: eqStartSpy; target: eq; signalName: "moveStarted" }
     SignalSpy { id: eqFinishSpy; target: eq; signalName: "moveFinished" }
     SignalSpy { id: plStartSpy; target: pl; signalName: "moveStarted" }
@@ -89,6 +90,38 @@ TestCase {
         mouseClick(strip.closeButton)
         compare(shadeSpy.count, 1)
         compare(closeSpy.count, 1)
+    }
+    // --- the keyboard: Tab to the name, Alt + arrows -----------------------------------------
+    function test_altArrowsStepTheModule() {
+        stepSpy.clear()
+        strip.free = false
+        strip.keyArea.forceActiveFocus()
+        verify(strip.keyArea.activeFocus)
+        keyClick(Qt.Key_Down, Qt.AltModifier)
+        keyClick(Qt.Key_Up, Qt.AltModifier)
+        compare(stepSpy.count, 2)
+        compare(stepSpy.signalArguments[0][1], 16)
+        compare(stepSpy.signalArguments[1][1], -16)
+        compare(stepSpy.signalArguments[0][2], false)
+        // The sideways arrows only mean something to a window of its own; without Alt nothing happens.
+        keyClick(Qt.Key_Left, Qt.AltModifier)
+        keyClick(Qt.Key_Down)
+        compare(stepSpy.count, 2)
+        strip.free = true
+        keyClick(Qt.Key_Left, Qt.AltModifier | Qt.ShiftModifier)
+        compare(stepSpy.count, 3)
+        compare(stepSpy.signalArguments[2][0], -16)
+        compare(stepSpy.signalArguments[2][2], true)
+        strip.free = false
+    }
+    function test_theNameIsNotATabStopWhenTheModuleCannotMove() {
+        strip.stepsEnabled = false
+        stepSpy.clear()
+        strip.keyArea.forceActiveFocus()
+        verify(!strip.keyArea.activeFocus)     // a disabled item cannot take the focus
+        keyClick(Qt.Key_Down, Qt.AltModifier)
+        compare(stepSpy.count, 0)
+        strip.stepsEnabled = true
     }
     function test_theStripIsAlwaysTheSameHeight() {
         const h = strip.implicitHeight

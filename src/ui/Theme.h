@@ -54,7 +54,11 @@ class Theme : public QObject {
     Q_PROPERTY(int cornerRadius READ cornerRadius NOTIFY tokensChanged)
     Q_PROPERTY(int titleBarHeight READ titleBarHeight NOTIFY tokensChanged)
     Q_PROPERTY(int resizeGrip READ resizeGrip NOTIFY tokensChanged)
-    Q_PROPERTY(int animationMs READ animationMs NOTIFY tokensChanged)
+    /// The length of the skin's transitions, 0 while motion is reduced.
+    Q_PROPERTY(int animationMs READ animationMs NOTIFY animationMsChanged)
+    /// The user asked for no transitions, slides or scrolling text (`Settings.reduceMotion`).
+    /// Components with an animation of their own read it too.
+    Q_PROPERTY(bool reduceMotion READ reduceMotion NOTIFY reduceMotionChanged)
     Q_PROPERTY(int shadowBlur READ shadowBlur NOTIFY tokensChanged)
     Q_PROPERTY(int shadowOffsetY READ shadowOffsetY NOTIFY tokensChanged)
 
@@ -120,7 +124,10 @@ public:
     [[nodiscard]] int cornerRadius() const { return m_tokens.cornerRadius; }
     [[nodiscard]] int titleBarHeight() const { return m_tokens.titleBarHeight; }
     [[nodiscard]] int resizeGrip() const { return m_tokens.resizeGrip; }
-    [[nodiscard]] int animationMs() const { return m_tokens.animationMs; }
+    [[nodiscard]] int animationMs() const { return m_reduceMotion ? 0 : m_tokens.animationMs; }
+    [[nodiscard]] bool reduceMotion() const { return m_reduceMotion; }
+    /// Called by `main` with the preference: the theme does not know about preferences.
+    void setReduceMotion(bool reduce);
     [[nodiscard]] int shadowBlur() const { return m_tokens.shadowBlur; }
     [[nodiscard]] int shadowOffsetY() const { return m_tokens.shadowOffsetY; }
 
@@ -136,12 +143,15 @@ public:
 
 signals:
     void tokensChanged();
+    void animationMsChanged();
+    void reduceMotionChanged();
 
 private:
     skins::ThemeTokens m_tokens;
     skins::PlayerLayout m_layout;
     QString m_name;
     int m_revision = 0;
+    bool m_reduceMotion = false;
 };
 
 } // namespace pulse::ui

@@ -2,6 +2,7 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QFileInfo>
 #include <QJSEngine>
 #include <QQmlEngine>
 #include <QRegularExpression>
@@ -22,6 +23,8 @@ const QString kKeySchemaVersion = QStringLiteral("schemaVersion");
 // Note: the INI section "general" is special for QSettings (it is the root group), so avoid it.
 const QString kKeyLanguage = QStringLiteral("interface/language");
 const QString kKeyReduceTransparency = QStringLiteral("appearance/reduceTransparency");
+const QString kKeyReduceMotion = QStringLiteral("appearance/reduceMotion");
+const QString kKeyInterfaceScale = QStringLiteral("appearance/interfaceScale");
 const QString kKeySkin = QStringLiteral("appearance/skin");
 const QString kKeyOutputDevice = QStringLiteral("audio/outputDevice");
 const QString kKeyShowRemainingTime = QStringLiteral("display/showRemainingTime");
@@ -181,6 +184,20 @@ bool Settings::isValidSkinId(const QString& id) {
     return pattern.match(id).hasMatch();
 }
 
+bool Settings::isValidInterfaceScale(int percent) {
+    return std::ranges::find(kInterfaceScales, percent) != kInterfaceScales.end();
+}
+
+int Settings::savedInterfaceScale(const QString& path) {
+    if (!QFileInfo::exists(path)) {
+        return 100;
+    }
+    const QSettings file(path, QSettings::IniFormat);
+    bool ok = false;
+    const int percent = file.value(kKeyInterfaceScale).toString().toInt(&ok);
+    return ok && isValidInterfaceScale(percent) ? percent : 100;
+}
+
 bool Settings::isValidOutputDeviceId(const QString& id) {
     static const QRegularExpression pattern(QStringLiteral("^([a-z0-9]{1,16}:[0-9a-f]{0,1024})?$"));
     return pattern.match(id).hasMatch();
@@ -220,6 +237,19 @@ void Settings::load() {
     }
 
     m_reduceTransparency = parseBool(m_store->value(kKeyReduceTransparency), m_reduceTransparency);
+
+    m_reduceMotion = parseBool(m_store->value(kKeyReduceMotion), m_reduceMotion);
+
+    const QVariant scale = m_store->value(kKeyInterfaceScale);
+    if (scale.isValid()) {
+        bool scaleOk = false;
+        const int percent = scale.toString().toInt(&scaleOk);
+        if (scaleOk && isValidInterfaceScale(percent)) {
+            m_interfaceScale = percent;
+        } else {
+            qWarning() << "Settings: ignoring invalid interface size" << scale.toString();
+        }
+    }
 
     const QString skin = m_store->value(kKeySkin).toString().trimmed();
     if (!skin.isEmpty()) {
@@ -344,6 +374,40 @@ void Settings::setReduceTransparency(bool reduce) {
     m_reduceTransparency = reduce;
     store(kKeyReduceTransparency, m_reduceTransparency);
     emit reduceTransparencyChanged();
+}
+
+bool Settings::reduceMotion() const {
+    return m_reduceMotion;
+}
+
+void Settings::setReduceMotion(bool reduce) {
+    if (reduce == m_reduceMotion) {
+        return;
+    }
+    m_reduceMotion = reduce;
+    store(kKeyReduceMotion, m_reduceMotion);
+    emit reduceMotionChanged();
+}
+
+QList<int> Settings::interfaceScales() const {
+    return {kInterfaceScales.begin(), kInterfaceScales.end()};
+}
+
+int Settings::interfaceScale() const {
+    return m_interfaceScale;
+}
+
+void Settings::setInterfaceScale(int percent) {
+    if (!isValidInterfaceScale(percent)) {
+        qWarning() << "Settings: ignoring invalid interface size" << percent;
+        return;
+    }
+    if (percent == m_interfaceScale) {
+        return;
+    }
+    m_interfaceScale = percent;
+    store(kKeyInterfaceScale, m_interfaceScale);
+    emit interfaceScaleChanged();
 }
 
 QString Settings::skin() const {
