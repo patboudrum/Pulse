@@ -9,7 +9,7 @@
 %bcond_without check
 
 Name:           pulse-player
-Version:        0.1.0
+Version:        1.0.0
 Release:        1%{?dist}
 Summary:        A modern, skinnable music player
 
@@ -96,8 +96,8 @@ export QT_QPA_PLATFORM=offscreen
 
 %files
 %license LICENSE
-%doc README.md
-%doc docs/THIRD_PARTY.md docs/SKINS.md
+%doc README.md CHANGELOG.md
+%doc docs/USER_GUIDE.md docs/USER_GUIDE.fr.md docs/THIRD_PARTY.md docs/SKINS.md
 %{_bindir}/pulse
 %{_datadir}/applications/org.pulseplayer.Pulse.desktop
 %{_datadir}/icons/hicolor/*/apps/org.pulseplayer.Pulse.png
@@ -105,5 +105,8 @@ export QT_QPA_PLATFORM=offscreen
 %{_datadir}/metainfo/org.pulseplayer.Pulse.metainfo.xml
 
 %changelog
+* Wed Dec 02 2026 PULSE maintainers <noreply@users.noreply.github.com> - 1.0.0-1
+- First release: user guide, changelog, screenshots in the AppStream metadata.
+
 * Tue Dec 01 2026 PULSE maintainers <noreply@users.noreply.github.com> - 0.1.0-1
 - First package of the development build.

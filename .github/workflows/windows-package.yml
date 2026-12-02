@@ -139,6 +139,9 @@ jobs:
 
           Copy-Item LICENSE $stage
           Copy-Item docs/THIRD_PARTY.md $stage
+          Copy-Item CHANGELOG.md $stage
+          New-Item -ItemType Directory -Path "$stage/docs" -Force | Out-Null
+          Copy-Item docs/USER_GUIDE.md, docs/USER_GUIDE.fr.md, docs/SKINS.md "$stage/docs"
 
       - name: Check that the essential files are there
         shell: pwsh

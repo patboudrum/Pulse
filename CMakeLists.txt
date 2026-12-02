@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(PULSE
-    VERSION 0.1.0
+    VERSION 1.0.0
     DESCRIPTION "PULSE - a modern, skinnable desktop media player inspired by classic players"
     LANGUAGES CXX)
 

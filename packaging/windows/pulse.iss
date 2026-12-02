@@ -1,6 +1,6 @@
 ﻿; Inno Setup script of the PULSE installer (phase 11.3, ADR-0051). Built by .github/workflows/windows-package.yml:
 ;
-;     ISCC.exe /DMyAppVersion=0.1.0 /DSourceDir=..\..\dist\Pulse packaging\windows\pulse.iss
+;     ISCC.exe /DMyAppVersion=1.0.0 /DSourceDir=..\..\dist\Pulse packaging\windows\pulse.iss
 ;
 ; SourceDir is the staged application folder (pulse.exe, Qt, FFmpeg, plugins...), the same one the portable zip is made
 ; of. Installs for the current user, without administrator rights, unless the user picks "all users" in the first dialog.
@@ -10,7 +10,7 @@
 ; the playlist formats): tests/unit/test_installerscript.cpp checks it, and that the shortcuts carry the application id.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "1.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\dist\Pulse"

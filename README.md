@@ -3,8 +3,12 @@
 A modern, skinnable desktop media player inspired by the classic stacked-module players:
 glassmorphism look, smooth gradient spectrum analyzer, graphic equalizer, playlist and media library.
 
-> **Status:** early development (see [`docs/PROGRESS.md`](docs/PROGRESS.md)). PULSE is an original work;
+> **Status:** version 1.0.0, ready for a first release (see [`CHANGELOG.md`](CHANGELOG.md) and [`docs/PROGRESS.md`](docs/PROGRESS.md)). PULSE is an original work;
 > it does not use any protected asset, name or skin from other players.
+>
+> ![PULSE with the Neon skin: player, album art, synchronized lyrics and playlist](docs/screenshots/pulse-neon.png)
+>
+> **Using PULSE:** [user guide](docs/USER_GUIDE.md) · [guide de l'utilisateur](docs/USER_GUIDE.fr.md) · [making a skin](docs/SKINS.md) · [third-party notices](docs/THIRD_PARTY.md)
 
 - **Platforms:** Windows 11, Linux (primarily Fedora KDE Plasma, Wayland and X11)
 - **Stack:** C++20, Qt 6.8+ (Qt Quick / QML), CMake. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).

@@ -76,6 +76,7 @@ pulse_add_test(test_desktopfile test_desktopfile.cpp LIBS pulse::core pulse::pla
 # Portable copies (11.3): the marker next to the executable, and what is read from the packaging files.
 pulse_add_test(test_portablemode test_portablemode.cpp LIBS pulse::core)
 pulse_add_test(test_installerscript test_installerscript.cpp LIBS pulse::core pulse::playlist)
+pulse_add_test(test_releasemetadata test_releasemetadata.cpp LIBS pulse::core)
 pulse_add_test(test_tracknotifier test_tracknotifier.cpp LIBS pulse::ui pulse::platform)
 # SMTC (10.3): the rules of the Windows media controls, on a fake backend (run on every platform).
 pulse_add_test(test_smtcsession test_smtcsession.cpp LIBS pulse::platform)

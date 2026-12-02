@@ -43,6 +43,7 @@
 
   <url type="homepage">https://github.com/patboudrum/Pulse</url>
   <url type="bugtracker">https://github.com/patboudrum/Pulse/issues</url>
+  <url type="help">https://github.com/patboudrum/Pulse/blob/main/docs/USER_GUIDE.md</url>
 
   <categories>
     <category>AudioVideo</category>
@@ -68,10 +69,23 @@
   <!-- No violence, no social features, no purchases; the only network use is the opt-in lyrics / cover lookup. -->
   <content_rating type="oars-1.1"/>
 
+  <screenshots>
+    <screenshot type="default">
+      <caption>The player with its equalizer and playlist (Glass Dark skin)</caption>
+      <caption xml:lang="fr">Le lecteur avec son égaliseur et sa liste de lecture (skin Glass Dark)</caption>
+      <image type="source" width="584" height="770">https://raw.githubusercontent.com/patboudrum/Pulse/main/docs/screenshots/pulse-glass-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Album art, synchronized lyrics and playlist (Neon skin)</caption>
+      <caption xml:lang="fr">Pochette, paroles synchronisées et liste de lecture (skin Neon)</caption>
+      <image type="source" width="864" height="561">https://raw.githubusercontent.com/patboudrum/Pulse/main/docs/screenshots/pulse-neon.png</image>
+    </screenshot>
+  </screenshots>
+
   <releases>
-    <release version="0.1.0" date="2026-12-01" type="development">
+    <release version="1.0.0" date="2026-12-02" type="stable">
       <description>
-        <p>Development build: every feature of the first release, packaged.</p>
+        <p>First release: playback of every common format without gaps, a 10-band equalizer, playlists, a media library with instant search, album art and synchronized lyrics, four skins, mini player, tray icon and desktop media controls, in English and French. Nothing is sent over the network unless you turn the online lookup on.</p>
       </description>
     </release>
   </releases>
